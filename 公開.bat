@@ -1,6 +1,18 @@
 @echo off
 rem Publish records.json / index.html to GitHub Pages (phone view)
 cd /d "%~dp0"
+where node >nul 2>nul
+if errorlevel 1 (
+  echo [WARN] node not found: skipping the paste-parsing tests.
+) else (
+  node run_tests.js
+  if errorlevel 1 (
+    echo.
+    echo [STOP] Tests failed. Not published. Please tell Claude.
+    pause
+    exit /b 1
+  )
+)
 git add docs
 git commit -m "update records"
 git push

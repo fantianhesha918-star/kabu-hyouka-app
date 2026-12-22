@@ -159,9 +159,9 @@
       if (rest.indexOf('\t') < 0) t = t.filter(function (x) { return x !== ''; });
       if (!/%$/.test(t[1] || '')) return;                                      // 貸借対照表などの同形式の行を除く(前期比の%がある行だけ)
       if (t.length !== 10 || !/円$/.test(t[8])) {                               // 列数が合わない行は、別の年の値と取り違えないよう「値なし」で記録
-        rows.push({ ym: m[1] + m[2], forecast: /予/.test(m[3] || ''), op: null, eps: null }); return;
+        rows.push({ ym: m[1] + m[2], forecast: /予/.test(m[3] || ''), op: null, opG: null, kei: null, keiG: null, eps: null }); return;
       }
-      rows.push({ ym: m[1] + m[2], forecast: /予/.test(m[3] || ''), op: parseNum(t[2]), eps: parseNum(t[8]) });
+      rows.push({ ym: m[1] + m[2], forecast: /予/.test(m[3] || ''), op: parseNum(t[2]), opG: parseNum(t[3]), kei: parseNum(t[4]), keiG: parseNum(t[5]), eps: parseNum(t[8]) });
     });
     rows.sort(function (a, b) { return a.ym < b.ym ? -1 : (a.ym > b.ym ? 1 : 0); });
     var out = { found: false, op0: null, opPrev: null, opNext: null, eps: null, period: '', fperiod: '' };
@@ -169,9 +169,9 @@
     if (act.length < 1) return out;
     out.found = true;
     var a0 = act[act.length - 1], a1 = act.length > 1 ? act[act.length - 2] : null;
-    out.op0 = a0.op; out.period = a0.ym;
+    out.op0 = a0.op; out.period = a0.ym; out.opG0 = a0.opG;
     out.opPrev = a1 ? a1.op : null;
-    if (fc.length) { var f = fc[0]; out.opNext = f.op; out.eps = f.eps; out.fperiod = f.ym; }
+    if (fc.length) { var f = fc[0]; out.opNext = f.op; out.opGNext = f.opG; out.keiNext = f.kei; out.keiGNext = f.keiG; out.eps = f.eps; out.fperiod = f.ym; }
     return out;
   }
 
@@ -183,15 +183,74 @@
       if (!m || /予/.test(m[3] || '')) return;
       var t = l.slice(m[0].length).trim().split(/\s+/);
       if (t.length !== 5 || t.some(function (x) { return /[%円]/.test(x); })) return;
-      var v = parseNum(t[0]);
-      if (v !== null) rows.push({ ym: m[1] + m[2], cf: v });
+      var v = parseNum(t[0]), iv = parseNum(t[1]), fv = parseNum(t[4]);
+      var okSum = (v !== null && iv !== null && fv !== null) ? Math.abs(v + iv - fv) <= Math.max(1, Math.abs(fv) * 0.001) : false;
+      if (v !== null) rows.push({ ym: m[1] + m[2], cf: v, sumOK: okSum });
     });
     rows.sort(function (a, b) { return a.ym < b.ym ? -1 : (a.ym > b.ym ? 1 : 0); });
-    var out = { found: rows.length > 0, cf0: null, cf3: null, period: '' };
+    var out = { found: rows.length > 0, cf0: null, cf3: null, period: '', sum0: false, sum3: false };
     if (!rows.length) return out;
-    out.cf0 = rows[rows.length - 1].cf; out.period = rows[rows.length - 1].ym;
-    if (rows.length >= 3) { var l3 = rows.slice(-3); out.cf3 = Math.round((l3[0].cf + l3[1].cf + l3[2].cf) / 3); }
+    out.cf0 = rows[rows.length - 1].cf; out.period = rows[rows.length - 1].ym; out.sum0 = rows[rows.length - 1].sumOK;
+    if (rows.length >= 3) { var l3 = rows.slice(-3); out.cf3 = Math.round((l3[0].cf + l3[1].cf + l3[2].cf) / 3); out.sum3 = l3.every(function (r) { return r.sumOK; }); }
     return out;
+  }
+
+  // ---- 読み取った数字のつじつま合わせ ----
+  // 見出しのない表は「列の位置」で読んでいるので、別の数字と突き合わせて位置が合っているか確かめる。
+  //  block: 合わない → 自動入力しない(キー: op, eps, dps, cf0, cf3)   warn: 注意として表示   note: 確かめようがない点
+  function crossCheck(text, p, pf, cf) {
+    var src = nfkc(text), res = { block: {}, warn: [], note: [], verified: {} };
+    function top(re) { var m = re.exec(src); return m ? parseNum(m[1]) : null; }
+    function near(a, b, abs, rel) { return Math.abs(a - b) <= Math.max(abs, Math.abs(b) * (rel || 0)); }
+
+    // (1) ページ上部の表示 と 指標一覧 の一致(別銘柄・別時点の混在を検出)
+    [['PER\\(予\\)\\s+([\\d.,]+)倍', 'per', '予想PER'], ['PBR\\(実\\)\\s+([\\d.,]+)倍', 'pbr', 'PBR'], ['ROE\\(実\\)\\s+([-\\d.,]+)%', 'roe', 'ROE'],
+     ['ROA\\(実\\)\\s+([-\\d.,]+)%', 'roa', 'ROA'], ['配当利回り\\(予\\)\\s+([\\d.,]+)%', 'yield', '予想配当利回り']].forEach(function (c) {
+      var a = top(new RegExp(c[0])), b = p.found[c[1]];
+      if (a !== null && b !== null && b !== undefined && !near(a, b, 0.06, 0.005))
+        res.warn.push('ページ上部の' + c[2] + '(' + a + ')と指標一覧(' + b + ')が違います。別の銘柄・別の時点のコピーが混ざっていないか確認してください。');
+    });
+
+    // (2) 営業利益: 列の位置を、ページ上部の「予想経常利益」で確かめる
+    if (pf.found && pf.opNext !== null && pf.keiNext !== null) {
+      var topKei = top(/予想経常利益\(予\)\s*\(増益率\)\s*([-\d,]+)/);
+      if (topKei !== null) {
+        if (topKei === pf.keiNext) res.verified.op = true;
+        else res.block.op = '業績表の経常利益(' + pf.keiNext + ')が、ページ上部の予想経常利益(' + topKei + ')と合いません。列の並びが想定と違う可能性があるため、営業利益は自動入力しませんでした。';
+      }
+    }
+    if (pf.found && !res.verified.op && !res.block.op)
+      res.note.push('営業利益の列の位置は未確認です(ページ上部の「予想経常利益」が貼り付けに無い、または会社予想が無いため)。既定の並び(売上高・営業利益・経常利益…)で読んでいます。値を目で確認してください。');
+    if (pf.found && pf.opNext !== null && pf.op0 !== null && pf.opGNext !== null && pf.op0 > 0 && !near((pf.opNext / pf.op0 - 1) * 100, pf.opGNext, 0.6))
+      res.warn.push('来期予想の営業利益の前期比が、表示(' + pf.opGNext + '%)と合いません(変則決算の可能性、または列ずれ)。');
+    if (pf.found && pf.op0 !== null && pf.opPrev !== null && pf.opG0 !== null && pf.opPrev > 0 && !near((pf.op0 / pf.opPrev - 1) * 100, pf.opG0, 0.6))
+      res.warn.push('直近の営業利益の前期比が、表示(' + pf.opG0 + '%)と合いません(変則決算の可能性、または列ずれ)。');
+
+    // (3) 予想EPS: 株価 ÷ EPS が予想PERと合うか
+    if (pf.found && pf.eps !== null) {
+      var per = (p.found.per !== null && p.found.per !== undefined) ? p.found.per : top(/PER\(予\)\s+([\d.,]+)倍/);
+      if (per > 0 && p.price > 0 && pf.eps > 0) {
+        if (near(p.price / pf.eps, per, 0.3, 0.03)) res.verified.eps = true;
+        else res.block.eps = '株価÷予想EPS(' + (p.price / pf.eps).toFixed(1) + '倍)が予想PER(' + per + '倍)と合いません。予想EPSは自動入力しませんでした。';
+      } else res.note.push('予想EPSは、予想PER・株価と突き合わせられませんでした。値を目で確認してください。');
+    }
+
+    // (4) 予想1株配当: 配当 ÷ 株価 が予想配当利回りと合うか
+    if (p.dps !== undefined && p.dps !== null) {
+      var yl = (p.found.yield !== null && p.found.yield !== undefined) ? p.found.yield : top(/配当利回り\(予\)\s+([\d.,]+)%/);
+      if (yl !== null && p.price > 0) {
+        if (!near(p.dps / p.price * 100, yl, 0.12, 0.03)) res.block.dps = '1株配当÷株価(' + (p.dps / p.price * 100).toFixed(2) + '%)が予想配当利回り(' + yl + '%)と合いません。予想1株配当は自動入力しませんでした。';
+        else res.verified.dps = true;
+      }
+    }
+
+    // (5) 営業CF: 営業CF + 投資CF = フリーCF が成り立つか
+    if (cf.found) {
+      if (!cf.sum0) { res.block.cf0 = res.block.cf3 = 'キャッシュフロー表で「営業CF＋投資CF＝フリーCF」が成り立ちません。列の並びが想定と違う可能性があるため、営業CFは自動入力しませんでした。'; }
+      else if (cf.cf3 !== null && !cf.sum3) { res.block.cf3 = '直近3期のうち、「営業CF＋投資CF＝フリーCF」が成り立たない年があります。3期平均は自動入力しませんでした。'; }
+      if (cf.sum0) res.note.push('営業CFは「営業CF＋投資CF＝フリーCF」で検算済みです(営業CFと投資CFの取り違えだけは数字からは判別できません)。' + (cf.cf0 <= 0 ? '直近の営業CFがマイナスです。列の取り違えがないか確認してください。' : ''));
+    }
+    return res;
   }
 
   // 評価本体。i = 入力(数値はnullで未入力)
@@ -369,7 +428,7 @@
     };
   }
 
-  var api = { IND: IND, IND_ROWS: IND_ROWS, parsePaste: parsePaste, parsePerformance: parsePerformance, parseCF: parseCF, evaluate: evaluate, parseNum: parseNum, round: round, LABELS: LABELS, ROA_SECTORS: ROA_SECTORS };
+  var api = { IND: IND, IND_ROWS: IND_ROWS, parsePaste: parsePaste, parsePerformance: parsePerformance, parseCF: parseCF, crossCheck: crossCheck, evaluate: evaluate, parseNum: parseNum, round: round, LABELS: LABELS, ROA_SECTORS: ROA_SECTORS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.KabuEngine = api;
 })(typeof window !== 'undefined' ? window : this);

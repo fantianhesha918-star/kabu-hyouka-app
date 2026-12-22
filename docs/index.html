@@ -179,6 +179,7 @@ textarea.io{width:100%;min-height:120px;font-size:12px}
         <textarea class="paste" id="paste" placeholder="予想PER（会社予想）&#9;15.4倍&#10;PBR&#9;0.72倍&#10;…"></textarea>
       </label>
       <div class="chips" id="pasteChips"></div>
+      <div class="warn" id="pasteWarn" hidden></div>
       <p class="hint" id="pasteHint">まとめて貼るだけでOK。他の項目が混ざっていても、必要な分だけ拾います。数値は直接直せます。</p>
       <details class="sec" open style="margin-top:12px">
         <summary>取り込み結果(修正可)<span class="tag">12項目</span></summary>
@@ -364,42 +365,61 @@ document.addEventListener('change',function(e){
 function setField(k,v){ S[k]=v; var el=$('[data-k="'+k+'"]'); if(el) el.value=v; }
 
 $('#paste').addEventListener('input',function(){
-  var r=E.parsePaste(this.value);
-  var chips=[], n=0; r.__any=PARSED.some(function(p){return r.found[p[0]]!==null&&r.found[p[0]]!==undefined;});
+  var txt=this.value;
+  var r=E.parsePaste(txt), pf=E.parsePerformance(txt), cf=E.parseCF(txt), ck=E.crossCheck(txt,r,pf,cf);
+  var chips=[], n=0, np=0, nc=0, warns=[];
+  r.__any=PARSED.some(function(p){return r.found[p[0]]!==null&&r.found[p[0]]!==undefined;});
+  // 別の銘柄を貼ったら、前の銘柄の入力(手入力分を含む)を先に空にする
+  var newStock = !!(r.code && S.code && String(r.code)!==String(S.code));
+  if(newStock){ ['code','name','industry','price','b3base','b3cond','b3note','yutai','yutaiNote','memo','incOverride','divTotal','dps','eps','op0','opPrev','opNext','cf0','cf3'].forEach(function(k){ setField(k,''); }); S._divEst=false; }
+  // 1) 指標一覧(見出しの文字で読むので、位置に依存しない)
   PARSED.forEach(function(p){
     var v=r.found[p[0]];
     if(v!==null && v!==undefined){ n++; setField(p[0],String(v)); chips.push('<span class="chip ok">'+esc(p[1])+' '+esc(r.raw[p[0]])+'</span>'); }
     else { if(r.__any) setField(p[0],''); var fin = p[0]==='roa'; chips.push('<span class="chip '+(fin?'':'miss')+'">'+esc(p[1])+(r.raw[p[0]]!==undefined?'(値なし)':'(見つからず)')+'</span>'); }
   });
-  var pf=E.parsePerformance(this.value), pn=0;
+  // 2) 見出しのない表(業績・キャッシュフロー)は、検算に通ったものだけ入れる
+  function put(k,label,v,dg,blocked,counter){
+    if(blocked){ setField(k,''); chips.push('<span class="chip miss">'+label+'(検算が合わず入力せず)</span>'); return; }
+    if(v!==null && v!==undefined){ counter(); setField(k,String(v)); chips.push('<span class="chip ok">'+label+' '+fmt(v,dg)+'</span>'); }
+    else chips.push('<span class="chip miss">'+label+'(見つからず)</span>');
+  }
   if(pf.found){
-    [['op0','直近営業利益',pf.op0],['opPrev','前期営業利益',pf.opPrev],['opNext','来期予想営業利益',pf.opNext],['eps','予想EPS',pf.eps]].forEach(function(x){
-      if(x[2]!==null && x[2]!==undefined){ pn++; setField(x[0],String(x[2])); chips.push('<span class="chip ok">'+x[1]+' '+fmt(x[2],x[0]==='eps'?1:0)+'</span>'); }
-      else chips.push('<span class="chip miss">'+x[1]+'(見つからず)</span>');
-    });
+    put('op0','直近営業利益',pf.op0,0,ck.block.op,function(){np++;});
+    put('opPrev','前期営業利益',pf.opPrev,0,ck.block.op,function(){np++;});
+    put('opNext','来期予想営業利益',pf.opNext,0,ck.block.op,function(){np++;});
+    put('eps','予想EPS',pf.eps,1,ck.block.eps,function(){np++;});
   }
-  var cf=E.parseCF(this.value);
   if(cf.found){
-    pn+=0;
-    [['cf0','営業CF(直近)',cf.cf0],['cf3','営業CF(直近3期平均)',cf.cf3]].forEach(function(x){
-      if(x[2]!==null){ setField(x[0],String(x[2])); chips.push('<span class="chip ok">'+x[1]+' '+fmt(x[2])+'</span>'); }
-      else chips.push('<span class="chip miss">'+x[1]+'(見つからず)</span>');
-    });
-    if(r.divEst!=null && !S.divTotal){ setField('divTotal',String(r.divEst)); chips.push('<span class="chip">配当金総額 約'+fmt(r.divEst)+'(概算)</span>'); S._divEst=true; }
+    put('cf0','営業CF(直近)',cf.cf0,0,ck.block.cf0,function(){nc++;});
+    put('cf3','営業CF(直近3期平均)',cf.cf3,0,ck.block.cf3,function(){nc++;});
+    if(r.divEst!=null && !ck.block.dps && !S.divTotal){ setField('divTotal',String(r.divEst)); chips.push('<span class="chip">配当金総額 約'+fmt(r.divEst)+'(概算)</span>'); S._divEst=true; }
   }
-  var cfNote = cf.found ? '営業CFを取り込み'+(S._divEst?'(配当金総額は 1株配当×株式数 の概算。決算短信の実額があれば上書きしてください)':'')+'。' : '';
-  $('#pasteChips').innerHTML=chips.join('');
-  $('#pasteHint').textContent = (n||pn?'':'')+(n?n+'/12項目(指標一覧)':'')+(n&&pf.found?'、':'')+(pf.found?'業績ページ '+pn+'/4項目('+pf.period.slice(0,4)+'/'+pf.period.slice(4)+'期基準)':'')+(n||pf.found?'を取り込みました。':(cf.found?'':'取り込める項目が見つかりません。'))+cfNote+(n&&n<12?'見つからない項目は0点扱いです。':'');
-  S._incCapped = r.incCapped;
-  var newStock = !!(r.code && S.code && String(r.code)!==String(S.code));
-  if(newStock){ ['code','name','industry','price','b3base','b3cond','b3note','yutai','yutaiNote','memo','incOverride','divTotal','dps','eps','op0','opPrev','opNext','cf0','cf3'].forEach(function(k){ setField(k,''); }); S._divEst=false; }
+  // 3) ページ上部の情報
   if(r.code && !S.code) setField('code',r.code);
   if(r.name && !S.name) setField('name',r.name);
-  if(r.price && !S.price){ setField('price',String(r.price)); chips.push('<span class="chip ok">現在値 '+fmt(r.price,1)+'</span>'); }
-  if(r.dps!=null && !S.dps){ setField('dps',String(r.dps)); chips.push('<span class="chip ok">予想1株配当 '+fmt(r.dps,1)+'</span>'); }
+  if(r.price){ setField('price',String(r.price)); chips.push('<span class="chip ok">現在値 '+fmt(r.price,1)+'</span>'); }
+  if(r.dps!=null){
+    if(ck.block.dps){ setField('dps',''); chips.push('<span class="chip miss">予想1株配当(検算が合わず入力せず)</span>'); }
+    else { setField('dps',String(r.dps)); chips.push('<span class="chip ok">予想1株配当 '+fmt(r.dps,1)+'</span>'); }
+  }
   if(!r.industry && r.sectorText && !S.industry) chips.push('<span class="chip miss">業種「'+esc(r.sectorText)+'」は一覧にありません。手で選んでください</span>');
   if(r.industry && !S.industry){ setField('industry',r.industry); chips.push('<span class="chip ok">業種 '+esc(r.industry)+'</span>'); }
   $('#pasteChips').innerHTML=chips.join('');
+  // 4) 検算の結果(合わなかったもの・確かめられなかったもの)
+  Object.keys(ck.block).forEach(function(k){ if(warns.indexOf(ck.block[k])<0) warns.push(ck.block[k]); });
+  ck.warn.forEach(function(w){ warns.push(w); });
+  if(S._divEst) warns.push('配当金総額は「1株配当×株式数」の概算です。決算短信の実額があれば上書きしてください。');
+  ck.note.forEach(function(w){ warns.push(w); });
+  var okc = Object.keys(ck.verified).length;
+  var wb=$('#pasteWarn');
+  if(txt.trim()!=='' && (warns.length||okc)){
+    wb.hidden=false;
+    wb.innerHTML=(Object.keys(ck.block).length||ck.warn.length?'<b>要確認(数字が合わないものがあります)</b>':'<b>検算</b>')+'<ul>'+warns.map(function(w){return '<li>'+esc(w)+'</li>'}).join('')+'</ul>'+(okc?'<div class="sub" style="margin-top:6px">検算に通った項目: '+Object.keys(ck.verified).map(function(k){return {op:'営業利益の列位置',eps:'予想EPS',dps:'予想1株配当'}[k]||k;}).join('、')+(cf.found&&cf.sum0?'、営業CF':'')+'</div>':'');
+  } else { wb.hidden=true; wb.innerHTML=''; }
+  $('#pasteHint').textContent = (txt.trim()===''?'まとめて貼るだけでOK。他の項目が混ざっていても、必要な分だけ拾います。数値は直接直せます。':
+    '取り込み: 指標一覧 '+n+'/12'+(pf.found?'、業績 '+np+'/4':'')+(cf.found?'、営業CF '+nc+'/2':'')+(n&&n<12?'。見つからない項目は0点扱いです。':'。'));
+  S._incCapped = r.incCapped;
   recalc();
 });
 
@@ -482,7 +502,7 @@ function renderResult(r){
 function resetForm(){
   S={date:today()};
   $$('[data-k]').forEach(function(el){ el.value=''; });
-  $('#date').value=today(); $('#paste').value=''; $('#pasteChips').innerHTML=''; $('#pasteHint').textContent='まとめて貼るだけでOK。他の項目が混ざっていても、必要な分だけ拾います。数値は直接直せます。';
+  $('#date').value=today(); $('#paste').value=''; $('#pasteChips').innerHTML=''; $('#pasteWarn').hidden=true; $('#pasteHint').textContent='まとめて貼るだけでOK。他の項目が混ざっていても、必要な分だけ拾います。数値は直接直せます。';
   S.date=today(); recalc(); window.scrollTo(0,0);
 }
 
