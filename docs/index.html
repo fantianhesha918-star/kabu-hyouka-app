@@ -572,14 +572,27 @@ function idb(){ return new Promise(function(res,rej){ var q=indexedDB.open('kabu
 function idbGet(k){ return idb().then(function(d){ return new Promise(function(res){ var r=d.transaction('kv').objectStore('kv').get(k); r.onsuccess=function(){res(r.result)}; r.onerror=function(){res(null)}; }); }); }
 function idbSet(k,v){ return idb().then(function(d){ return new Promise(function(res){ var t=d.transaction('kv','readwrite'); t.objectStore('kv').put(v,k); t.oncomplete=function(){res()}; }); }); }
 function perm(h,write){ var o={mode:write?'readwrite':'read'}; return h.queryPermission(o).then(function(p){ return p==='granted'?true:false; }); }
-function persist(){
+function mergeRecs(j){            // 保存先にあって画面側にない記録を足す(記録が減らないように)
+  var have={}, n=0; db.records.forEach(function(r){ have[keyOf(r)]=1; });
+  (j&&j.records||[]).forEach(function(r){ if(!have[keyOf(r)]){ db.records.push(r); have[keyOf(r)]=1; n++; } });
+  if(n) db.records.sort(function(a,b){ return String(b['評価日']).slice(0,10).localeCompare(String(a['評価日']).slice(0,10)); });
+  return n;
+}
+function persist(dropOne){
   db.updated=new Date().toISOString();
-  try{ localStorage.setItem(LS,JSON.stringify(db)); }catch(e){}
   if(dirHandle && dirOK){
-    return dirHandle.getFileHandle('records.json',{create:true}).then(function(fh){ return fh.createWritable(); })
+    // 書き込む前に保存先の現在の中身を読み、画面側に無い記録は取り込んでから書く(古い画面で上書きして消さない)。削除操作のときだけ1件減ってよい
+    return dirHandle.getFileHandle('records.json',{create:true}).then(function(fh){ return fh.getFile(); }).then(function(f){ return f.text(); })
+      .then(function(t){ var j=null; try{ j=JSON.parse(t); }catch(e){} var n=0;
+        if(j&&j.records&&!dropOne) n=mergeRecs(j);
+        if(n) setTimeout(function(){ toast('保存先にあった記録 '+n+' 件を取り込んで残しました'); },300); },function(){})
+      .then(function(){ try{ localStorage.setItem(LS,JSON.stringify(db)); }catch(e){}
+        return dirHandle.getFileHandle('records.json',{create:true}); })
+      .then(function(fh){ return fh.createWritable(); })
       .then(function(w){ return w.write(JSON.stringify(db,null,1)).then(function(){return w.close()}); })
       .then(function(){return 'file'}).catch(function(){ dirOK=false; updateSync(); return 'local'; });
   }
+  try{ localStorage.setItem(LS,JSON.stringify(db)); }catch(e){}
   return Promise.resolve('local');
 }
 function newer(a,b){ if(!b) return a; if(!a) return b; return (a.updated||'')>=(b.updated||'')?a:b; }
@@ -620,7 +633,7 @@ $('#syncBtn').addEventListener('click',function(){
   window.showDirectoryPicker({mode:'readwrite'}).then(function(h){
     dirHandle=h; dirOK=true; return idbSet('dir',h).then(function(){
       return h.getFileHandle('records.json').then(function(fh){return fh.getFile()}).then(function(f){return f.text()}).then(function(t){
-        var j=JSON.parse(t); if(j&&j.records&&(!db.records.length || (j.updated||'')>=(db.updated||''))) db=j;
+        var j=JSON.parse(t); if(j&&j.records){ if(!db.records.length) db=j; else mergeRecs(j); }
       }).catch(function(){});
     }).then(function(){ return persist(); }).then(function(){ updateSync(); renderList(); toast('保存先を接続しました: '+h.name); });
   }).catch(function(){});
@@ -743,7 +756,7 @@ function renderDetail(){
   var del=$('#dDel'); if(del) del.onclick=function(){
     var r=D.sel; if(!confirm('「'+r['銘柄名']+'」の'+String(r['評価日']).slice(0,10)+'の記録を削除します。よろしいですか?')) return;
     db.records.splice(db.records.indexOf(r),1);
-    persist().then(function(){ var g2=groups()[D.code]; renderList(); if(g2){ D.sel=g2[0]; renderDetail(); } else { d.close(); } toast('削除しました'); });
+    persist(true).then(function(){ var g2=groups()[D.code]; renderList(); if(g2){ D.sel=g2[0]; renderDetail(); } else { d.close(); } toast('削除しました'); });
   };
 }
 $('#dlg').addEventListener('click',function(e){ if(e.target===this) this.close(); });
