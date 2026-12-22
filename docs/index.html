@@ -152,6 +152,14 @@ dialog::backdrop{background:rgba(20,30,25,.5)}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translate(-50%,30px);background:#1d2a25;color:#fff;padding:12px 18px;border-radius:12px;font-size:14px;opacity:0;pointer-events:none;transition:.25s;z-index:60;max-width:92%}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 .readonly .only-pc{display:none!important}
+[hidden]{display:none!important}
+.nextbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--buy);border-radius:var(--radius);padding:12px 14px;margin-bottom:14px}
+.nextbar .nx{flex:1 1 220px;min-width:0}.nextbar .nx b{font-size:17px}.nextbar .nx .sub{margin-top:2px}
+.trow{display:grid;grid-template-columns:54px 1fr auto;gap:4px 10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+.trow .tc{font-weight:800}.trow .tn{font-weight:700}.trow .tm{grid-column:2;color:var(--sub);font-size:12.5px}
+.trow .ta{grid-column:3;grid-row:1/3;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.tbadge{display:inline-block;font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 8px;margin-left:6px;background:var(--soft);color:var(--sub)}
+.tbadge.todo{background:#e6f0ff;color:#245}.tbadge.rest{background:#f1ecdf;color:#775}.tbadge.done{background:#e3f4e8;color:#2a6}
 .only-phone{display:none}.readonly .only-phone{display:inline-block}
 .note{font-size:12px;color:var(--sub);background:var(--soft);border-radius:10px;padding:8px 10px;margin-top:10px}
 textarea.io{width:100%;min-height:120px;font-size:12px}
@@ -162,6 +170,7 @@ textarea.io{width:100%;min-height:120px;font-size:12px}
   <h1>株買付判断</h1>
   <nav class="tabs" role="tablist">
     <button class="tab" role="tab" id="tab-eval" aria-selected="true" data-view="eval"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>評価</button>
+    <button class="tab" role="tab" id="tab-list" aria-selected="false" data-view="list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12l1.6 1.6L14 10M9 17h6"/></svg>評価リスト</button>
     <button class="tab" role="tab" id="tab-rec" aria-selected="false" data-view="rec"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>記録</button>
   </nav>
   <div class="spacer"></div>
@@ -171,6 +180,7 @@ textarea.io{width:100%;min-height:120px;font-size:12px}
 <main>
 <!-- ============ 評価 ============ -->
 <section id="view-eval">
+  <div class="nextbar only-pc" id="nextBar" hidden></div>
  <div class="grid">
   <div class="col-in">
     <div class="card">
@@ -269,6 +279,15 @@ textarea.io{width:100%;min-height:120px;font-size:12px}
 </section>
 
 <!-- ============ 記録 ============ -->
+<section id="view-list" hidden>
+  <div class="toolbar">
+    <div class="seg" id="tFilter"></div>
+    <input type="search" id="tq" placeholder="コード・銘柄名で検索">
+  </div>
+  <p class="sub" id="tNote" style="margin:0 0 12px"></p>
+  <div id="tlist"></div>
+  <div class="empty" id="tEmpty" hidden>該当する銘柄がありません</div>
+</section>
 <section id="view-rec" hidden>
   <div class="toolbar">
     <div class="seg" id="fJudge"></div>
@@ -338,9 +357,10 @@ function jclass(v){ v=String(v||''); return v.indexOf('買い')===0?'buy':(v.ind
 
 /* ---------- 画面切替 ---------- */
 function showView(v){
-  $('#view-eval').hidden = v!=='eval'; $('#view-rec').hidden = v!=='rec';
-  $('#tab-eval').setAttribute('aria-selected', v==='eval'); $('#tab-rec').setAttribute('aria-selected', v==='rec');
+  $('#view-eval').hidden = v!=='eval'; $('#view-rec').hidden = v!=='rec'; $('#view-list').hidden = v!=='list';
+  $('#tab-eval').setAttribute('aria-selected', v==='eval'); $('#tab-rec').setAttribute('aria-selected', v==='rec'); $('#tab-list').setAttribute('aria-selected', v==='list');
   if(v==='rec') renderList();
+  if(v==='list'){ refreshQueue(); renderTargets(); }
 }
 $$('.tab').forEach(function(b){ b.addEventListener('click',function(){ showView(b.dataset.view); }); });
 
@@ -563,7 +583,7 @@ function saveRecord(){
     if(mode==='phone') m+='(スマホ内に保存。PCへは記録タブの「PCに送る」から)';
     else if(mode==='file') m+='(records.jsonを更新。スマホへは「公開」を実行)';
     else m+='(このブラウザ内のみ。右上の保存先を接続するとスマホ用に反映できます)';
-    toast(m,5200); renderList();
+    toast(m,5200); renderList(); afterSave(rec);
   });
 }
 
@@ -756,7 +776,7 @@ function renderDetail(){
   var del=$('#dDel'); if(del) del.onclick=function(){
     var r=D.sel; if(!confirm('「'+r['銘柄名']+'」の'+String(r['評価日']).slice(0,10)+'の記録を削除します。よろしいですか?')) return;
     db.records.splice(db.records.indexOf(r),1);
-    persist(true).then(function(){ var g2=groups()[D.code]; renderList(); if(g2){ D.sel=g2[0]; renderDetail(); } else { d.close(); } toast('削除しました'); });
+    persist(true).then(function(){ refreshQueue(); var g2=groups()[D.code]; renderList(); if(g2){ D.sel=g2[0]; renderDetail(); } else { d.close(); } toast('削除しました'); });
   };
 }
 $('#dlg').addEventListener('click',function(e){ if(e.target===this) this.close(); });
@@ -802,10 +822,76 @@ $('#ioImport').addEventListener('click',function(){
   persist().then(function(){ renderList(); $('#ioMsg').textContent=n+'件を取り込みました(スキップ '+skipped+'件:見出し・重複・列不足)'; });
 });
 
+/* ---------- 評価リスト(順番に評価する・見送りが続く銘柄は休み) ---------- */
+var TG=[], OVK='kabu_target_over_v1', OV={}, SKIPPED=[], Q=null, tFilter='todo';
+try{ OV=JSON.parse(localStorage.getItem(OVK)||'{}')||{}; }catch(e){ OV={}; }
+function loadTargets(){
+  return fetch('targets.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).catch(function(){return null})
+    .then(function(j){ if(j&&j.targets) TG=j.targets; });
+}
+function copyText(t){
+  function fb(){ try{ var a=document.createElement('textarea'); a.value=t; a.style.position='fixed'; a.style.opacity='0'; document.body.appendChild(a); a.select(); var ok=document.execCommand('copy'); a.remove(); return ok; }catch(e){ return false; } }
+  if(navigator.clipboard&&navigator.clipboard.writeText) return navigator.clipboard.writeText(t).then(function(){return true},function(){return fb();});
+  return Promise.resolve(fb());
+}
+function refreshQueue(){
+  Q = TG.length ? E.buildQueue(TG, db.records, {today:today(), overrides:OV, skipped:SKIPPED}) : null;
+  renderNext();
+}
+function lastText(x){ return x.last ? ('前回 '+(x.last[1]==null?'-':x.last[1])+'点・'+(x.last[2]||'-')) : '前回の評価なし'; }
+function renderNext(){
+  var b=$('#nextBar'); if(!b) return;
+  if(!Q){ b.hidden=true; return; }
+  b.hidden=false;
+  var nx=Q.next[0];
+  if(!nx){ b.innerHTML='<div class="nx"><b>今期の評価対象はすべて終わりました</b><div class="sub">評価リストを開いて、休みの銘柄を確認できます。</div></div><button class="btn ghost sm" id="nbList">評価リスト</button>'; }
+  else b.innerHTML='<div class="nx"><div class="sub">次の銘柄(あと '+Q.next.length+' 件)</div><b>'+esc(nx.c)+' '+esc(nx.n)+'</b><div class="sub">'+esc(nx.i||'')+' / '+esc(lastText(nx))+'</div></div>'+
+    '<button class="btn primary sm" id="nbCopy">コードをコピー</button><button class="btn ghost sm" id="nbSkip">後回し</button><button class="btn ghost sm" id="nbList">評価リスト</button>';
+  var c=$('#nbCopy'); if(c) c.onclick=function(){ copyText(nx.c).then(function(ok){ toast(ok?('コード '+nx.c+' をコピーしました。マネックスで検索してください'):'コピーできませんでした。コード: '+nx.c); }); };
+  var k=$('#nbSkip'); if(k) k.onclick=function(){ SKIPPED.push(nx.c); refreshQueue(); };
+  var l=$('#nbList'); if(l) l.onclick=function(){ showView('list'); };
+}
+function afterSave(rec){
+  refreshQueue();
+  if(!Q||!Q.next.length||!canWrite) return;
+  var nx=Q.next[0];
+  copyText(nx.c).then(function(ok){ if(ok) setTimeout(function(){ toast('保存しました。次: '+nx.c+' '+nx.n+'(コードをコピー済み)',5200); },600); });
+}
+function renderTargets(){
+  var box=$('#tlist'); if(!Q){ box.innerHTML=''; $('#tNote').textContent='評価リストが読み込めませんでした。'; return; }
+  var cnt={todo:0,rest:0,done:0}; Q.list.forEach(function(x){ cnt[x.status]++; });
+  var F=[['todo','未評価'],['rest','休み'],['done','評価済み'],['all','すべて']];
+  $('#tFilter').innerHTML=F.map(function(f){ var n=f[0]==='all'?Q.list.length:cnt[f[0]]; return '<button data-f="'+f[0]+'" aria-pressed="'+(tFilter===f[0])+'">'+f[1]+'<span class="n">'+n+'</span></button>'; }).join('');
+  $('#tNote').textContent='今期の開始日: '+Q.since+'(これ以降に評価した銘柄が「評価済み」)。休み: 見送りが2回続き前回10点以下の銘柄は、前回評価から約10か月は評価しません。';
+  var q=($('#tq').value||'').trim().toLowerCase(), order={todo:0,rest:1,done:2};
+  var rows=Q.list.filter(function(x){ return (tFilter==='all'||x.status===tFilter) && (!q || (x.c+' '+x.n).toLowerCase().indexOf(q)>=0); });
+  if(tFilter==='todo'){ var pos={}; Q.next.forEach(function(x,i){pos[x.c]=i}); rows.sort(function(a,b){return pos[a.c]-pos[b.c]}); }
+  else if(tFilter==='all') rows.sort(function(a,b){ return (order[a.status]-order[b.status]) || (a.idx-b.idx); });
+  var nm={todo:'未評価',rest:'休み',done:'評価済み'};
+  box.innerHTML=rows.map(function(x){
+    var act='';
+    if(x.status==='todo') act='<button class="btn ghost sm only-pc" data-a="copy" data-c="'+esc(x.c)+'">コピー</button><button class="btn ghost sm only-pc" data-a="rest" data-c="'+esc(x.c)+'">休みにする</button>';
+    else if(x.status==='rest') act='<button class="btn ghost sm only-pc" data-a="wake" data-c="'+esc(x.c)+'">休みを解除</button>';
+    return '<div class="trow"><div class="tc num">'+esc(x.c)+'</div><div class="tn">'+esc(x.n)+'<span class="tbadge '+x.status+'">'+nm[x.status]+'</span></div><div class="ta">'+act+'</div>'+
+      '<div class="tm">'+esc(x.i||'')+' / '+esc(lastText(x))+(x.why?' / '+esc(x.why):'')+'</div></div>';
+  }).join('');
+  $('#tEmpty').hidden = rows.length>0;
+}
+$('#tFilter').addEventListener('click',function(e){ var b=e.target.closest('button'); if(!b) return; tFilter=b.dataset.f; renderTargets(); });
+$('#tq').addEventListener('input',renderTargets);
+$('#tlist').addEventListener('click',function(e){
+  var b=e.target.closest('button'); if(!b) return; var c=b.dataset.c, a=b.dataset.a;
+  if(a==='copy'){ copyText(c).then(function(ok){ toast(ok?('コード '+c+' をコピーしました'):'コピーできませんでした。コード: '+c); }); return; }
+  if(a==='rest') OV[c]='rest';
+  if(a==='wake'){ if(OV[c]==='rest') delete OV[c]; else OV[c]='active'; }
+  try{ localStorage.setItem(OVK,JSON.stringify(OV)); }catch(err){}
+  refreshQueue(); renderTargets();
+});
+
 /* ---------- 起動 ---------- */
 if(!canWrite){ document.body.classList.add('readonly'); }
-loadAll().then(function(){
-  updateSync(); updateSend(); recalc(); renderList();
+loadAll().then(function(){ return loadTargets(); }).then(function(){
+  updateSync(); updateSend(); recalc(); renderList(); refreshQueue();
   if(!canWrite){ showView('rec'); } else { showView('eval'); }
 });
 })();
