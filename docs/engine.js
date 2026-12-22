@@ -166,9 +166,9 @@
       if (rest.indexOf('\t') < 0) t = t.filter(function (x) { return x !== ''; });
       if (!/%$/.test(t[1] || '')) return;                                      // 貸借対照表などの同形式の行を除く(前期比の%がある行だけ)
       if (t.length !== 10 || !/円$/.test(t[8])) {                               // 列数が合わない行は、別の年の値と取り違えないよう「値なし」で記録
-        rows.push({ ym: m[1] + m[2], forecast: /予/.test(m[3] || ''), op: null, opG: null, kei: null, keiG: null, eps: null }); return;
+        rows.push({ ym: m[1] + m[2], forecast: /予/.test(m[3] || ''), op: null, opG: null, kei: null, keiG: null, eps: null, bps: null }); return;
       }
-      rows.push({ ym: m[1] + m[2], forecast: /予/.test(m[3] || ''), op: parseNum(t[2]), opG: parseNum(t[3]), kei: parseNum(t[4]), keiG: parseNum(t[5]), eps: parseNum(t[8]) });
+      rows.push({ ym: m[1] + m[2], forecast: /予/.test(m[3] || ''), op: parseNum(t[2]), opG: parseNum(t[3]), kei: parseNum(t[4]), keiG: parseNum(t[5]), eps: parseNum(t[8]), bps: parseNum(t[9]) });
     });
     rows.sort(function (a, b) { return a.ym < b.ym ? -1 : (a.ym > b.ym ? 1 : 0); });
     var out = { found: false, op0: null, opPrev: null, opNext: null, eps: null, period: '', fperiod: '' };
@@ -176,7 +176,7 @@
     if (act.length < 1) return out;
     out.found = true;
     var a0 = act[act.length - 1], a1 = act.length > 1 ? act[act.length - 2] : null;
-    out.op0 = a0.op; out.period = a0.ym; out.opG0 = a0.opG;
+    out.bps0 = a0.bps; out.op0 = a0.op; out.period = a0.ym; out.opG0 = a0.opG;
     out.opPrev = a1 ? a1.op : null;
     if (fc.length) { var f = fc[0]; out.opNext = f.op; out.opGNext = f.opG; out.keiNext = f.kei; out.keiGNext = f.keiG; out.eps = f.eps; out.fperiod = f.ym; }
     return out;
@@ -250,6 +250,13 @@
         else if (!near(p.dps / p.price * 100, yl, 0.12, 0.03)) res.block.dps = '1株配当÷株価(' + (p.dps / p.price * 100).toFixed(2) + '%)が予想配当利回り(' + yl + '%)と合いません。予想1株配当は自動入力しませんでした。';
         else res.verified.dps = true;
       }
+    }
+
+    // (4b) 直近の実績BPS: 株価÷BPS が PBR と合うか(BPSの列位置の確認)
+    if (pf.found && pf.bps0 > 0 && p.price > 0 && p.found && p.found.pbr > 0) {
+      var pbx = p.price / pf.bps0;
+      if (near(pbx, p.found.pbr, 0.03, 0.1)) res.verified.bps = true;
+      else res.block.bps = '株価÷BPS(' + pbx.toFixed(2) + '倍)がPBR(' + p.found.pbr + '倍)と合いません。BPSは自動入力しませんでした(参考指標が出ません)。';
     }
 
     // (5) 営業CF: 営業CF + 投資CF = フリーCF が成り立つか
@@ -436,7 +443,15 @@
     };
   }
 
-  var api = { IND: IND, IND_ROWS: IND_ROWS, parsePaste: parsePaste, parsePerformance: parsePerformance, parseCF: parseCF, crossCheck: crossCheck, evaluate: evaluate, parseNum: parseNum, round: round, LABELS: LABELS, ROA_SECTORS: ROA_SECTORS };
+  // 参考指標(点数には入れない): ミックス係数=PER×PBR(5以下が魅力的)、簡易理論株価=BPS+予想EPS×10、安全域=理論株価÷株価(2以上で合格・3以上が魅力的)
+  function refIndicators(i) {
+    var per = parseNum(i.per), pbr = parseNum(i.pbr), eps = parseNum(i.eps), bps = parseNum(i.bps), px = parseNum(i.price);
+    var o = { mix: null, theory: null, safety: null };
+    if (per > 0 && pbr > 0) o.mix = round(per * pbr, 1);
+    if (bps > 0 && eps !== null && eps > 0) { o.theory = Math.round(bps + eps * 10); if (px > 0) o.safety = round(o.theory / px, 1); }
+    return o;
+  }
+  var api = { refIndicators: refIndicators, IND: IND, IND_ROWS: IND_ROWS, parsePaste: parsePaste, parsePerformance: parsePerformance, parseCF: parseCF, crossCheck: crossCheck, evaluate: evaluate, parseNum: parseNum, round: round, LABELS: LABELS, ROA_SECTORS: ROA_SECTORS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.KabuEngine = api;
 })(typeof window !== 'undefined' ? window : this);
