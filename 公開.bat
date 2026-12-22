@@ -13,6 +13,16 @@ if errorlevel 1 (
     exit /b 1
   )
 )
+if exist check_records.js (
+  where node >nul 2>nul
+  if not errorlevel 1 (
+    node check_records.js
+    if errorlevel 1 (
+      pause
+      exit /b 1
+    )
+  )
+)
 git add docs
 git commit -m "update records"
 git push
