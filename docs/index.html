@@ -152,6 +152,7 @@ dialog::backdrop{background:rgba(20,30,25,.5)}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translate(-50%,30px);background:#1d2a25;color:#fff;padding:12px 18px;border-radius:12px;font-size:14px;opacity:0;pointer-events:none;transition:.25s;z-index:60;max-width:92%}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 .readonly .only-pc{display:none!important}
+.only-phone{display:none}.readonly .only-phone{display:inline-block}
 .note{font-size:12px;color:var(--sub);background:var(--soft);border-radius:10px;padding:8px 10px;margin-top:10px}
 textarea.io{width:100%;min-height:120px;font-size:12px}
 </style>
@@ -160,7 +161,7 @@ textarea.io{width:100%;min-height:120px;font-size:12px}
 <header class="top">
   <h1>株買付判断</h1>
   <nav class="tabs" role="tablist">
-    <button class="tab only-pc" role="tab" id="tab-eval" aria-selected="true" data-view="eval"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>評価</button>
+    <button class="tab" role="tab" id="tab-eval" aria-selected="true" data-view="eval"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>評価</button>
     <button class="tab" role="tab" id="tab-rec" aria-selected="false" data-view="rec"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>記録</button>
   </nav>
   <div class="spacer"></div>
@@ -173,7 +174,24 @@ textarea.io{width:100%;min-height:120px;font-size:12px}
  <div class="grid">
   <div class="col-in">
     <div class="card">
-      <h2><span class="step">1</span>銘柄と株価</h2>
+      <h2><span class="step">1</span>マネックス銘柄スカウターのページをまるごと貼り付け</h2>
+      <label class="f">マネックスの指標一覧を、ページごとまとめてコピー&ペースト(必要な12項目だけ自動で拾います)
+        <textarea class="paste" id="paste" placeholder="予想PER（会社予想）&#9;15.4倍&#10;PBR&#9;0.72倍&#10;…"></textarea>
+      </label>
+      <div class="chips" id="pasteChips"></div>
+      <p class="hint" id="pasteHint">まとめて貼るだけでOK。他の項目が混ざっていても、必要な分だけ拾います。数値は直接直せます。</p>
+      <details class="sec" open style="margin-top:12px">
+        <summary>取り込み結果(修正可)<span class="tag">12項目</span></summary>
+        <div class="row" id="parsedGrid"></div>
+        <label class="f" style="max-width:340px">連続増配の実年数(上書き)<span class="unit">年</span>
+          <input id="incOverride" data-k="incOverride" inputmode="numeric" placeholder="15年・20年以上の実年数が分かる場合">
+        </label>
+        <p class="hint" id="incHint"></p>
+      </details>
+    </div>
+
+    <div class="card">
+      <h2><span class="step">2</span>銘柄と株価(貼り付けで自動入力。直せます)</h2>
       <div class="row">
         <label class="f">銘柄コード<input id="code" data-k="code" inputmode="numeric" autocomplete="off" placeholder="3861"></label>
         <label class="f">銘柄名<input id="name" data-k="name" autocomplete="off" placeholder="王子HD"></label>
@@ -183,23 +201,6 @@ textarea.io{width:100%;min-height:120px;font-size:12px}
         <label class="f">業種(業種平均の区分)<select id="industry" data-k="industry"><option value="">選択してください</option></select></label>
         <label class="f">評価日<input id="date" data-k="date" type="date"></label>
       </div>
-    </div>
-
-    <div class="card">
-      <h2><span class="step">2</span>マネックス銘柄スカウターの指標一覧を貼り付け</h2>
-      <label class="f">指標一覧をそのままコピー&ペースト
-        <textarea class="paste" id="paste" placeholder="予想PER（会社予想）&#9;15.4倍&#10;PBR&#9;0.72倍&#10;…"></textarea>
-      </label>
-      <div class="chips" id="pasteChips"></div>
-      <p class="hint" id="pasteHint">貼り付けると下の欄に自動で入ります。数値は直接直せます。</p>
-      <details class="sec" open style="margin-top:12px">
-        <summary>取り込み結果(修正可)<span class="tag">12項目</span></summary>
-        <div class="row" id="parsedGrid"></div>
-        <label class="f" style="max-width:340px">連続増配の実年数(上書き)<span class="unit">年</span>
-          <input id="incOverride" data-k="incOverride" inputmode="numeric" placeholder="15年・20年以上の実年数が分かる場合">
-        </label>
-        <p class="hint" id="incHint"></p>
-      </details>
     </div>
 
     <div class="card">
@@ -274,6 +275,7 @@ textarea.io{width:100%;min-height:120px;font-size:12px}
     </select>
     <span class="spacer"></span>
     <button class="btn ghost sm only-pc" id="ioBtn">取り込み・書き出し</button>
+    <button class="btn primary only-phone" id="sendBtn" style="width:auto;padding:8px 16px;font-size:14px">PCに送る</button>
   </div>
   <div class="list" id="list"></div>
   <div class="empty" id="empty" hidden>該当する記録がありません</div>
@@ -293,6 +295,16 @@ textarea.io{width:100%;min-height:120px;font-size:12px}
     <textarea class="io" id="ioText"></textarea></label>
   <div class="btnrow"><button class="btn primary" id="ioImport" style="width:auto;padding:10px 20px">取り込む</button><button class="btn ghost" id="ioClose">閉じる</button></div>
   <p class="hint" id="ioMsg"></p>
+</div></dialog>
+<dialog id="sendDlg"><div class="dlg">
+  <h3 style="margin:0 0 6px">PCに送る</h3>
+  <p class="sub" style="margin:0 0 10px" id="sendInfo"></p>
+  <p class="sub" style="margin:0 0 10px">下の文字をコピーして、LINEやメモなどでPCに送ります。PCでは、記録タブの「取り込み・書き出し」に貼り付けて「取り込む」を押すと、記録に入ります。</p>
+  <label class="f"><textarea class="io" id="sendText" readonly></textarea></label>
+  <div class="btnrow"><button class="btn primary" id="sendCopy" style="width:auto;padding:10px 20px">コピー</button><button class="btn ghost" id="sendClose">閉じる</button></div>
+  <p class="hint" id="sendMsg"></p>
+  <div class="btnrow" style="margin-top:14px"><button class="btn ghost sm" id="sendClear" style="color:var(--neg)">PCに送り終えたので、スマホ内の未送信分を消す</button></div>
+  <p class="hint">スマホのブラウザは、しばらく開かないと保存内容を消すことがあります。送り忘れにご注意ください。</p>
 </div></dialog>
 <div class="toast" id="toast"></div>
 
@@ -353,15 +365,41 @@ function setField(k,v){ S[k]=v; var el=$('[data-k="'+k+'"]'); if(el) el.value=v;
 
 $('#paste').addEventListener('input',function(){
   var r=E.parsePaste(this.value);
-  var chips=[], n=0;
+  var chips=[], n=0; r.__any=PARSED.some(function(p){return r.found[p[0]]!==null&&r.found[p[0]]!==undefined;});
   PARSED.forEach(function(p){
     var v=r.found[p[0]];
     if(v!==null && v!==undefined){ n++; setField(p[0],String(v)); chips.push('<span class="chip ok">'+esc(p[1])+' '+esc(r.raw[p[0]])+'</span>'); }
-    else { setField(p[0],''); var fin = p[0]==='roa'; chips.push('<span class="chip '+(fin?'':'miss')+'">'+esc(p[1])+(r.raw[p[0]]!==undefined?'(値なし)':'(見つからず)')+'</span>'); }
+    else { if(r.__any) setField(p[0],''); var fin = p[0]==='roa'; chips.push('<span class="chip '+(fin?'':'miss')+'">'+esc(p[1])+(r.raw[p[0]]!==undefined?'(値なし)':'(見つからず)')+'</span>'); }
   });
+  var pf=E.parsePerformance(this.value), pn=0;
+  if(pf.found){
+    [['op0','直近営業利益',pf.op0],['opPrev','前期営業利益',pf.opPrev],['opNext','来期予想営業利益',pf.opNext],['eps','予想EPS',pf.eps]].forEach(function(x){
+      if(x[2]!==null && x[2]!==undefined){ pn++; setField(x[0],String(x[2])); chips.push('<span class="chip ok">'+x[1]+' '+fmt(x[2],x[0]==='eps'?1:0)+'</span>'); }
+      else chips.push('<span class="chip miss">'+x[1]+'(見つからず)</span>');
+    });
+  }
+  var cf=E.parseCF(this.value);
+  if(cf.found){
+    pn+=0;
+    [['cf0','営業CF(直近)',cf.cf0],['cf3','営業CF(直近3期平均)',cf.cf3]].forEach(function(x){
+      if(x[2]!==null){ setField(x[0],String(x[2])); chips.push('<span class="chip ok">'+x[1]+' '+fmt(x[2])+'</span>'); }
+      else chips.push('<span class="chip miss">'+x[1]+'(見つからず)</span>');
+    });
+    if(r.divEst!=null && !S.divTotal){ setField('divTotal',String(r.divEst)); chips.push('<span class="chip">配当金総額 約'+fmt(r.divEst)+'(概算)</span>'); S._divEst=true; }
+  }
+  var cfNote = cf.found ? '営業CFを取り込み'+(S._divEst?'(配当金総額は 1株配当×株式数 の概算。決算短信の実額があれば上書きしてください)':'')+'。' : '';
   $('#pasteChips').innerHTML=chips.join('');
-  $('#pasteHint').textContent = n+'/12項目を取り込みました。' + (this.value.trim()===''?'':'見つからない項目は0点扱いです。');
+  $('#pasteHint').textContent = (n||pn?'':'')+(n?n+'/12項目(指標一覧)':'')+(n&&pf.found?'、':'')+(pf.found?'業績ページ '+pn+'/4項目('+pf.period.slice(0,4)+'/'+pf.period.slice(4)+'期基準)':'')+(n||pf.found?'を取り込みました。':(cf.found?'':'取り込める項目が見つかりません。'))+cfNote+(n&&n<12?'見つからない項目は0点扱いです。':'');
   S._incCapped = r.incCapped;
+  var newStock = !!(r.code && S.code && String(r.code)!==String(S.code));
+  if(newStock){ ['code','name','industry','price','b3base','b3cond','b3note','yutai','yutaiNote','memo','incOverride','divTotal','dps','eps','op0','opPrev','opNext','cf0','cf3'].forEach(function(k){ setField(k,''); }); S._divEst=false; }
+  if(r.code && !S.code) setField('code',r.code);
+  if(r.name && !S.name) setField('name',r.name);
+  if(r.price && !S.price){ setField('price',String(r.price)); chips.push('<span class="chip ok">現在値 '+fmt(r.price,1)+'</span>'); }
+  if(r.dps!=null && !S.dps){ setField('dps',String(r.dps)); chips.push('<span class="chip ok">予想1株配当 '+fmt(r.dps,1)+'</span>'); }
+  if(!r.industry && r.sectorText && !S.industry) chips.push('<span class="chip miss">業種「'+esc(r.sectorText)+'」は一覧にありません。手で選んでください</span>');
+  if(r.industry && !S.industry){ setField('industry',r.industry); chips.push('<span class="chip ok">業種 '+esc(r.industry)+'</span>'); }
+  $('#pasteChips').innerHTML=chips.join('');
   recalc();
 });
 
@@ -433,9 +471,9 @@ function renderResult(r){
 
   // 保存
   var okSave = !!(S.code && S.industry && r.price>0);
-  h+='<div class="btnrow only-pc"><button class="btn primary" id="saveBtn" '+(okSave?'':'disabled')+'><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v6h7V3M8 21v-7h8v7"/></svg>この評価を記録に保存</button></div>';
-  h+='<div class="btnrow only-pc"><button class="btn ghost sm" id="newBtn">新しい銘柄を評価する</button></div>';
-  if(!okSave) h+='<p class="hint only-pc">保存には、銘柄コード・業種・現在株価が必要です。</p>';
+  h+='<div class="btnrow"><button class="btn primary" id="saveBtn" '+(okSave?'':'disabled')+'><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v6h7V3M8 21v-7h8v7"/></svg>この評価を記録に保存</button></div>';
+  h+='<div class="btnrow"><button class="btn ghost sm" id="newBtn">新しい銘柄を評価する</button></div>';
+  if(!okSave) h+='<p class="hint">保存には、銘柄コード・業種・現在株価が必要です。</p>';
   el.innerHTML=h;
   var sb=$('#saveBtn'); if(sb) sb.addEventListener('click',saveRecord);
   var nb=$('#newBtn'); if(nb) nb.addEventListener('click',resetForm);
@@ -444,7 +482,7 @@ function renderResult(r){
 function resetForm(){
   S={date:today()};
   $$('[data-k]').forEach(function(el){ el.value=''; });
-  $('#date').value=today(); $('#paste').value=''; $('#pasteChips').innerHTML=''; $('#pasteHint').textContent='貼り付けると下の欄に自動で入ります。数値は直接直せます。';
+  $('#date').value=today(); $('#paste').value=''; $('#pasteChips').innerHTML=''; $('#pasteHint').textContent='まとめて貼るだけでOK。他の項目が混ざっていても、必要な分だけ拾います。数値は直接直せます。';
   S.date=today(); recalc(); window.scrollTo(0,0);
 }
 
@@ -463,6 +501,20 @@ function buildRecord(){
     '営業利益前期比':v.opChg===null?null:E.round(v.opChg,1)
   };
 }
+/* ---------- スマホ用: 未送信の記録(スマホ内に保存→PCへ送る) ---------- */
+var PEND='kabu_pending_v1', pending=[];
+function keyOf(r){ return String(r['銘柄コード'])+'|'+String(r['評価日']).slice(0,10); }
+function isPending(r){ var k=keyOf(r); return pending.some(function(p){ return keyOf(p)===k; }); }
+function savePending(){ try{ localStorage.setItem(PEND,JSON.stringify(pending)); }catch(e){} updateSend(); }
+function updateSend(){ var b=$('#sendBtn'); if(b) b.textContent='PCに送る('+pending.length+')'; }
+function store(rec){
+  if(canWrite) return persist();
+  var k=keyOf(rec), done=false;
+  for(var i=0;i<pending.length;i++){ if(keyOf(pending[i])===k){ pending[i]=rec; done=true; break; } }
+  if(!done) pending.unshift(rec);
+  savePending();
+  return Promise.resolve('phone');
+}
 function saveRecord(){
   if(!cur||!cur.ok) return;
   var rec=buildRecord(), replaced=false;
@@ -471,9 +523,10 @@ function saveRecord(){
     if(String(o['銘柄コード'])===String(rec['銘柄コード']) && String(o['評価日']).slice(0,10)===rec['評価日']){ db.records[i]=rec; replaced=true; break; }
   }
   if(!replaced) db.records.unshift(rec);
-  persist().then(function(mode){
+  store(rec).then(function(mode){
     var m=(replaced?'上書き保存しました':'保存しました')+'：'+rec['銘柄コード']+' '+rec['銘柄名'];
-    if(mode==='file') m+='(records.jsonを更新。スマホへは「公開」を実行)';
+    if(mode==='phone') m+='(スマホ内に保存。PCへは記録タブの「PCに送る」から)';
+    else if(mode==='file') m+='(records.jsonを更新。スマホへは「公開」を実行)';
     else m+='(このブラウザ内のみ。右上の保存先を接続するとスマホ用に反映できます)';
     toast(m,5200); renderList();
   });
@@ -497,7 +550,7 @@ function persist(){
 function newer(a,b){ if(!b) return a; if(!a) return b; return (a.updated||'')>=(b.updated||'')?a:b; }
 function loadAll(){
   var cand=[];
-  try{ var l=JSON.parse(localStorage.getItem(LS)||'null'); if(l) cand.push(l); }catch(e){}
+  if(canWrite){ try{ var l=JSON.parse(localStorage.getItem(LS)||'null'); if(l) cand.push(l); }catch(e){} }
   var p1=fetch('records.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).catch(function(){return null}).then(function(j){ if(j) cand.push(j); });
   var p2=canWrite ? idbGet('dir').then(function(h){
       if(!h) return; dirHandle=h; return perm(h,true).then(function(ok){ dirOK=ok; if(!ok) return;
@@ -507,6 +560,13 @@ function loadAll(){
   return Promise.all([lim(p1,5000),lim(p2,2500)]).then(function(){
     var best=null; cand.forEach(function(c){ if(c&&c.records) best=newer(best,c); });
     if(best) db=best;
+    if(!canWrite){                                   // スマホ: 公開済みの記録 + この端末の未送信分
+      try{ pending=JSON.parse(localStorage.getItem(PEND)||'[]')||[]; }catch(e){ pending=[]; }
+      var pk={}; db.records.forEach(function(r){ pk[keyOf(r)]=1; });
+      pending=pending.filter(function(p){ return !pk[keyOf(p)]; });      // PCに取り込み済み(公開済み)の分は自動で外す
+      savePending();
+      db.records=pending.concat(db.records);
+    }
   });
 }
 function updateSync(){
@@ -581,7 +641,7 @@ function renderList(){
     }
     return '<button class="rc" data-code="'+esc(k)+'"><div class="sc num '+jc+'">'+esc(r['最終スコア'])+'</div><div>'+
       '<div class="nm">'+esc(r['銘柄名']||'(名称なし)')+'<small class="num">'+esc(r['銘柄コード'])+' / '+esc(r['業種'])+'</small></div>'+
-      '<div class="meta"><span class="mini '+jc+'">'+esc(r['質的評価'])+'</span><span class="mini '+ac+'">'+esc(r['行動判定'])+'</span>'+(r['優待']==='あり'?'<span class="mini" style="background:var(--soft);color:var(--sub)">優待あり</span>':'')+'</div>'+
+      '<div class="meta"><span class="mini '+jc+'">'+esc(r['質的評価'])+'</span><span class="mini '+ac+'">'+esc(r['行動判定'])+'</span>'+(isPending(r)?'<span class="mini" style="background:var(--watch-bg);color:var(--watch)">未送信</span>':'')+(r['優待']==='あり'?'<span class="mini" style="background:var(--soft);color:var(--sub)">優待あり</span>':'')+'</div>'+
       '<div class="px num"><span>株価 <b>'+fmt(p)+'</b></span><span>基準 <b>'+(b>0?fmt(b):'-')+'</b></span>'+(gapT?'<span>'+gapT+'</span>':'')+'<span>利回り <b>'+(r['配当利回り']===null||r['配当利回り']===''?'-':fmt(r['配当利回り'],2)+'%')+'</b></span></div>'+
       '<div class="px" style="margin-top:2px"><span>評価日 '+esc(String(r['評価日']).slice(0,10))+'</span></div>'+hist+'</div></button>';
   }).join('');
@@ -620,7 +680,7 @@ function renderDetail(){
     var rows=COLS.filter(function(c){return !CMP_SKIP[c]}).map(function(c){ return '<div>'+esc(c)+'</div><div class="num">'+esc(cell(r,c))+'</div>'; }).join('');
     h+='<div style="display:flex;align-items:center;gap:10px"><span class="vbadge '+jclass(r['質的評価'])+'" style="font-size:18px">'+esc(r['質的評価'])+' '+esc(r['最終スコア'])+'</span><span class="sub">'+(r===latest?'最新の評価':'過去の評価')+' / '+esc(String(r['評価日']).slice(0,10))+'</span></div>';
     h+='<div class="dgrid">'+rows+'</div>'+(r['メモ']?'<div class="memo">'+esc(r['メモ'])+'</div>':'');
-    h+='<div class="btnrow"><button class="btn ghost sm only-pc" id="dRe">この銘柄を再評価</button><button class="btn ghost sm only-pc" id="dDel" style="color:var(--neg)">この回の記録を削除</button></div>';
+    h+='<div class="btnrow"><button class="btn ghost sm" id="dRe">この銘柄を再評価</button><button class="btn ghost sm only-pc" id="dDel" style="color:var(--neg)">この回の記録を削除</button></div>';
   } else {
     var opt=function(sel){ return g.map(function(r,i){ return '<option value="'+i+'"'+(r===sel?' selected':'')+'>'+esc(dlabel(r,g))+'('+esc(String(r['評価日']).slice(0,10))+')</option>'; }).join(''); };
     var A=D.a||g[1]||g[0], B=D.b||g[0];
@@ -654,11 +714,27 @@ function renderDetail(){
 $('#dlg').addEventListener('click',function(e){ if(e.target===this) this.close(); });
 
 /* ---------- 取り込み・書き出し ---------- */
-function toTSV(){
+function toTSV(list){
   var lines=[COLS.join('\t')];
-  db.records.forEach(function(r){ lines.push(COLS.map(function(c){ var v=r[c]; return v===null||v===undefined?'':String(v).replace(/[\t\r\n]+/g,' '); }).join('\t')); });
+  (list||db.records).forEach(function(r){ lines.push(COLS.map(function(c){ var v=r[c]; return v===null||v===undefined?'':String(v).replace(/[\t\r\n]+/g,' '); }).join('\t')); });
   return lines.join('\n');
 }
+$('#sendBtn').addEventListener('click',function(){
+  $('#sendInfo').textContent = pending.length ? ('未送信の記録: '+pending.length+'件') : '未送信の記録はありません。';
+  $('#sendText').value = pending.length ? toTSV(pending) : ''; $('#sendMsg').textContent='';
+  $('#sendDlg').showModal();
+});
+$('#sendClose').addEventListener('click',function(){ $('#sendDlg').close(); });
+$('#sendCopy').addEventListener('click',function(){
+  var t=$('#sendText'); if(!t.value) return;
+  function fallback(){ t.focus(); t.select(); try{ document.execCommand('copy'); $('#sendMsg').textContent='コピーしました('+pending.length+'件)'; }catch(e){ $('#sendMsg').textContent='文字を長押しして、手動でコピーしてください'; } }
+  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(t.value).then(function(){ $('#sendMsg').textContent='コピーしました('+pending.length+'件)'; },fallback); else fallback();
+});
+$('#sendClear').addEventListener('click',function(){
+  if(!pending.length) return;
+  if(!confirm('未送信の '+pending.length+'件 をスマホ内から消します。PCへの取り込みは済んでいますか?')) return;
+  db.records=db.records.filter(function(r){ return !isPending(r); }); pending=[]; savePending(); renderList(); $('#sendDlg').close(); toast('消しました');
+});
 $('#ioBtn').addEventListener('click',function(){ $('#ioMsg').textContent=''; $('#ioText').value=''; $('#ioDlg').showModal(); });
 $('#ioClose').addEventListener('click',function(){ $('#ioDlg').close(); });
 $('#ioCopy').addEventListener('click',function(){ navigator.clipboard.writeText(toTSV()).then(function(){ $('#ioMsg').textContent='コピーしました('+db.records.length+'件)'; }); });
@@ -681,7 +757,7 @@ $('#ioImport').addEventListener('click',function(){
 /* ---------- 起動 ---------- */
 if(!canWrite){ document.body.classList.add('readonly'); }
 loadAll().then(function(){
-  updateSync(); recalc(); renderList();
+  updateSync(); updateSend(); recalc(); renderList();
   if(!canWrite){ showView('rec'); } else { showView('eval'); }
 });
 })();

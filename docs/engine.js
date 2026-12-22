@@ -48,34 +48,149 @@
     debt: '有利子負債比率', yield: '予想配当利回り', payout: '配当性向', incYears: '連続増配年数（直近実績）',
     profitYears: '連続黒字年数（営業利益）', inc10: '10年間の増配回数', dec10: '10年間の減配回数'
   };
-  function normLabel(s) { return nfkc(s).replace(/\s/g, ''); }
+  // ページ全体をコピーしても、必要な項目だけを拾う。
+  //  - 「ラベル<タブ/空白/コロン>値」「ラベル(改行)値」のどちらの並びでも可
+  //  - 「PBR」が「PBR相対水準(2年)」に誤反応しない(ラベルの直後が値でなければ別項目とみなす)
+  //  - 値の後ろに業種平均などが並んでいても、先頭の値だけを採る
+  var ALIASES = {                                // 見出しの表記ゆれ(先に書いたものを優先)
+    per: ['予想PER(会社予想)', '予想PER'], pbr: ['PBR'], roe: ['実績ROE'], roa: ['実績ROA'],
+    eq: ['自己資本比率'], debt: ['有利子負債比率'], yield: ['予想配当利回り'], payout: ['配当性向'],
+    incYears: ['連続増配年数(直近実績)', '連続増配年数'], profitYears: ['連続黒字年数(営業利益)'],
+    inc10: ['10年間の増配回数'], dec10: ['10年間の減配回数']
+  };
+  var VAL_RE = /^([+\-]?\d[\d,]*(?:\.\d+)?)\s*(期以上|倍|回|期|年|%|円)?/;
+  var DASH_RE = /^[-－―—ー]+(?=\s|$)/;
+  function normLine(s) {                         // 比較用: 全角→半角、空白・「?」「※」類を除去
+    return nfkc(s).replace(/[\s\u00a0]/g, '').replace(/[?？※*＊]/g, '');
+  }
+  function takeValue(rest) {                     // 先頭の値だけを取り出す。値でなければ null
+    var t = nfkc(rest).replace(/^[\s\u00a0:：=?？※*＊]+/, '');
+    if (t === '') return '';                     // 空(次の行を見る)
+    var m = VAL_RE.exec(t.replace(/^[+＋]/, '')) ;
+    if (m) return m[0].replace(/\s+/g, '');
+    if (DASH_RE.test(t)) return '-';
+    return null;
+  }
   function parsePaste(text) {
-    var out = { found: {}, raw: {}, missing: [] };
-    var lines = nfkc(text).split(/\r?\n/);
-    var map = {};                              // 正規化ラベル → 値文字列
-    for (var i = 0; i < lines.length; i++) {
-      var line = lines[i];
-      if (!line.trim()) continue;
-      var parts = line.split('\t');
-      if (parts.length >= 2) {
-        var k = normLabel(parts[0]);
-        var v = parts.slice(1).join('\t').trim();
-        if (!(k in map) || map[k] === '') map[k] = v;
-      } else {
-        // ラベルだけの行 → 次の空でない行を値として扱う
-        var key = normLabel(line);
-        var j = i + 1;
-        while (j < lines.length && !lines[j].trim()) j++;
-        if (j < lines.length && !(key in map)) { map[key] = lines[j].trim(); }
+    var out = { found: {}, raw: {}, missing: [], code: '', name: '' };
+    var src = nfkc(text);
+    var lines = src.split(/\r?\n/).map(function (l) { return l.replace(/\u00a0/g, ' '); });
+    var nl = lines.map(function (l) { return l.replace(/^\s+/, ''); });
+    var keys = Object.keys(ALIASES);
+
+    function matchAt(line, lab) {                // 行頭が見出しと一致すれば、その直後の位置を返す(空白・?は無視)
+      var p = 0, q = 0;
+      while (p < line.length && q < lab.length) {
+        var ch = line.charAt(p);
+        if (/[\s?？※*＊]/.test(ch)) { p++; continue; }
+        if (ch !== lab.charAt(q)) return -1;
+        p++; q++;
       }
+      return q < lab.length ? -1 : p;
     }
-    Object.keys(LABELS).forEach(function (f) {
-      var key = normLabel(LABELS[f]);
-      if (key in map) { out.raw[f] = map[key]; out.found[f] = parseNum(map[key]); }
-      else { out.missing.push(f); out.found[f] = null; }
+    keys.forEach(function (f) {
+      var al = ALIASES[f].map(function (x) { return nfkc(x).replace(/\s/g, ''); });
+      var raw = null, sawLabel = false;
+      for (var a = 0; a < al.length && raw === null; a++) {
+        for (var i = 0; i < nl.length && raw === null; i++) {
+          if (!nl[i].trim()) continue;
+          var p = matchAt(nl[i], al[a]);
+          if (p < 0) continue;
+          var v = takeValue(nl[i].slice(p));
+          if (v === null) continue;              // 「PBR相対水準…」など別項目
+          sawLabel = true;
+          if (v === '') {                        // 値が次の行にある並び
+            for (var j = i + 1; j < nl.length; j++) {
+              if (!nl[j].trim()) continue;
+              var v2 = takeValue(nl[j]);
+              if (v2) v = v2;
+              break;                              // 最初の非空行だけ見る(他の見出しなら値なし)
+            }
+          }
+          if (v !== '') raw = v;
+        }
+      }
+      if (raw !== null) { out.raw[f] = raw; out.found[f] = parseNum(raw); }
+      else { out.found[f] = null; if (sawLabel) out.raw[f] = '-'; else out.missing.push(f); }
     });
+
     // 連続増配「10期以上」は頭打ちなので実年数の上書きを促す
     out.incCapped = /以上/.test(out.raw.incYears || '');
+
+    // 見出し部分に「銘柄名(1234)」があればコードと名前も拾う
+    var cm = /(?:^|\n)\s*(\d{3}[0-9A-Z])\s+([^\s\t\n]{1,20})/.exec(src) || /([^\s\t\n()（）]{1,20})\s*[（(]\s*(\d{3}[0-9A-Z])\s*[）)]/.exec(src);
+    if (cm) {
+      if (/^\d{3}[0-9A-Z]$/.test(cm[1])) { out.code = cm[1]; out.name = cm[2]; }
+      else { out.name = cm[1]; out.code = cm[2]; }
+    }
+    // 現在値・予想1株配当・業種(銘柄ページ上部の表示)
+    var pm = /現在値\s*([\d,]+(?:\.\d+)?)\s*円/.exec(src);
+    if (pm) out.price = parseNum(pm[1]);
+    var dm = /年間1株配当[^\n]*\n\s*([\d,]+(?:\.\d+)?)\s*円/.exec(src);
+    if (dm) out.dps = parseNum(dm[1]);
+    var mc = /時価総額\s*([\d,]+(?:\.\d+)?)億円/.exec(src);       // 概算: 1株配当 × 株式数(時価総額÷現在値)、百万円
+    if (mc && out.price > 0 && out.dps != null) out.divEst = Math.round(out.dps * (parseNum(mc[1]) * 100) / out.price);
+    // 業種: 「東証プライムパルプ・紙」の行、または「オリジナル業種分類：」の次の行から探す(なければ冒頭30行)
+    var ls = src.split(/\r?\n/), cand = [], k2;
+    ls.forEach(function (l, ix) {
+      if (/^\s*(東証|名証|札証|福証|JASDAQ|NEO)/.test(l)) cand.push(l.replace(/\s/g, ''));
+      if (/オリジナル業種分類/.test(l)) cand.push((ls[ix + 1] || '').replace(/\s/g, ''));
+    });
+    if (cand.length) out.sectorText = cand[0].replace(/^(東証プライム|東証スタンダード|東証グロース|東証|名証|札証|福証)/, '').slice(0, 20);
+    var best = '';
+    [cand.join('\n'), ls.slice(0, 30).join('\n')].forEach(function (hay) {
+      if (best) return;
+      Object.keys(IND).forEach(function (k) { if (hay.indexOf(k) >= 0 && k.length > best.length) best = k; });
+    });
+    if (best) out.industry = best;
+    return out;
+  }
+
+  // マネックス「業績」ページ(決算期ごとの表)から、営業利益(直近・前期・来期予想)と予想EPSを拾う。
+  // 行: 決算期 売上高 (前期比) 営業利益 (前期比) 経常利益 (前期比) 当期利益 (前期比) EPS BPS
+  function parsePerformance(text) {
+    var rows = [];
+    nfkc(text).split(/\r?\n/).forEach(function (l) {
+      var m = /^\s*(\d{4})\/(\d{2})\s*([^\s\d]{0,2})?(?=\s|$)/.exec(l);
+      if (!m) return;
+      var rest = l.slice(m[0].length).trim();
+      var t = rest.indexOf('\t') >= 0 ? rest.split('\t') : rest.split(/\s+/);
+      t = t.map(function (x) { return x.trim(); });
+      if (rest.indexOf('\t') < 0) t = t.filter(function (x) { return x !== ''; });
+      if (!/%$/.test(t[1] || '')) return;                                      // 貸借対照表などの同形式の行を除く(前期比の%がある行だけ)
+      if (t.length !== 10 || !/円$/.test(t[8])) {                               // 列数が合わない行は、別の年の値と取り違えないよう「値なし」で記録
+        rows.push({ ym: m[1] + m[2], forecast: /予/.test(m[3] || ''), op: null, eps: null }); return;
+      }
+      rows.push({ ym: m[1] + m[2], forecast: /予/.test(m[3] || ''), op: parseNum(t[2]), eps: parseNum(t[8]) });
+    });
+    rows.sort(function (a, b) { return a.ym < b.ym ? -1 : (a.ym > b.ym ? 1 : 0); });
+    var out = { found: false, op0: null, opPrev: null, opNext: null, eps: null, period: '', fperiod: '' };
+    var act = rows.filter(function (r) { return !r.forecast; }), fc = rows.filter(function (r) { return r.forecast; });
+    if (act.length < 1) return out;
+    out.found = true;
+    var a0 = act[act.length - 1], a1 = act.length > 1 ? act[act.length - 2] : null;
+    out.op0 = a0.op; out.period = a0.ym;
+    out.opPrev = a1 ? a1.op : null;
+    if (fc.length) { var f = fc[0]; out.opNext = f.op; out.eps = f.eps; out.fperiod = f.ym; }
+    return out;
+  }
+
+  // マネックス「キャッシュフロー推移」: 決算期 営業CF 投資CF 財務CF 現金等 フリーCF
+  function parseCF(text) {
+    var rows = [];
+    nfkc(text).split(/\r?\n/).forEach(function (l) {
+      var m = /^\s*(\d{4})\/(\d{2})\s*([^\s\d]{0,2})?(?=\s)/.exec(l);
+      if (!m || /予/.test(m[3] || '')) return;
+      var t = l.slice(m[0].length).trim().split(/\s+/);
+      if (t.length !== 5 || t.some(function (x) { return /[%円]/.test(x); })) return;
+      var v = parseNum(t[0]);
+      if (v !== null) rows.push({ ym: m[1] + m[2], cf: v });
+    });
+    rows.sort(function (a, b) { return a.ym < b.ym ? -1 : (a.ym > b.ym ? 1 : 0); });
+    var out = { found: rows.length > 0, cf0: null, cf3: null, period: '' };
+    if (!rows.length) return out;
+    out.cf0 = rows[rows.length - 1].cf; out.period = rows[rows.length - 1].ym;
+    if (rows.length >= 3) { var l3 = rows.slice(-3); out.cf3 = Math.round((l3[0].cf + l3[1].cf + l3[2].cf) / 3); }
     return out;
   }
 
@@ -254,7 +369,7 @@
     };
   }
 
-  var api = { IND: IND, IND_ROWS: IND_ROWS, parsePaste: parsePaste, evaluate: evaluate, parseNum: parseNum, round: round, LABELS: LABELS, ROA_SECTORS: ROA_SECTORS };
+  var api = { IND: IND, IND_ROWS: IND_ROWS, parsePaste: parsePaste, parsePerformance: parsePerformance, parseCF: parseCF, evaluate: evaluate, parseNum: parseNum, round: round, LABELS: LABELS, ROA_SECTORS: ROA_SECTORS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.KabuEngine = api;
 })(typeof window !== 'undefined' ? window : this);
