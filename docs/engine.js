@@ -128,6 +128,13 @@
     if (pm) out.price = parseNum(pm[1]);
     var dm = /年間1株配当[^\n]*\n\s*([\d,]+(?:\.\d+)?)\s*円/.exec(src);
     if (dm) out.dps = parseNum(dm[1]);
+    // 「年間1株配当」は実績のことがある。予想配当利回り×株価から予想配当を逆算し、0.5円を超えて違えば逆算値を採用する
+    var ym = /配当利回り\(予\)\s+([\d.,]+)%/.exec(src);
+    var yv = (out.found && out.found.yield != null) ? out.found.yield : (ym ? parseNum(ym[1]) : null);
+    if (yv > 0 && out.price > 0) {
+      var imp = Math.round(yv * out.price / 100 * 2) / 2;
+      if (out.dps == null || Math.abs(out.dps - imp) > 0.5) { out.dpsAct = out.dps; out.dps = imp; out.dpsFromYield = true; }
+    }
     var mc = /時価総額\s*([\d,]+(?:\.\d+)?)億円/.exec(src);       // 概算: 1株配当 × 株式数(時価総額÷現在値)、百万円
     if (mc && out.price > 0 && out.dps != null) out.divEst = Math.round(out.dps * (parseNum(mc[1]) * 100) / out.price);
     // 業種: 「東証プライムパルプ・紙」の行、または「オリジナル業種分類：」の次の行から探す(なければ冒頭30行)
@@ -239,7 +246,8 @@
     if (p.dps !== undefined && p.dps !== null) {
       var yl = (p.found.yield !== null && p.found.yield !== undefined) ? p.found.yield : top(/配当利回り\(予\)\s+([\d.,]+)%/);
       if (yl !== null && p.price > 0) {
-        if (!near(p.dps / p.price * 100, yl, 0.12, 0.03)) res.block.dps = '1株配当÷株価(' + (p.dps / p.price * 100).toFixed(2) + '%)が予想配当利回り(' + yl + '%)と合いません。予想1株配当は自動入力しませんでした。';
+        if (p.dpsFromYield) { res.verified.dps = true; res.note.push('予想1株配当は、予想配当利回り(' + yl + '%)×株価から逆算した' + p.dps + '円です' + (p.dpsAct != null ? '(ページの「年間1株配当」' + p.dpsAct + '円は実績とみて使いませんでした)' : '') + '。会社の予想配当と違う場合は直してください。'); }
+        else if (!near(p.dps / p.price * 100, yl, 0.12, 0.03)) res.block.dps = '1株配当÷株価(' + (p.dps / p.price * 100).toFixed(2) + '%)が予想配当利回り(' + yl + '%)と合いません。予想1株配当は自動入力しませんでした。';
         else res.verified.dps = true;
       }
     }
