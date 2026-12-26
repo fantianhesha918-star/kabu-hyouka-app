@@ -512,7 +512,7 @@
     return o;
   }
   // 評価リスト: 候補銘柄(targets)と評価記録(records)から、各銘柄の状態(未評価/休み/済)と順番を決める
-  //  休みの条件: 直近2回の行動判定がどちらも「見送り」で、直近の点数が10点以下。最後の評価から REST_DAYS 日は評価しない。
+  //  休みの条件: 直近2回の行動判定がどちらも「見送り」(点数は問わない)。最後の評価から REST_DAYS 日は評価しない。
   //  済み: 今期の開始日(6/1か12/1の直近)以降に評価がある。overrides[code] = 'rest' | 'active' で手動指定を優先。
   var REST_DAYS = 300, REST_SCORE = 10;
   function roundStart(today) {
@@ -535,13 +535,13 @@
       h = h.filter(function (x) { var k = x[0]; if (seen[k]) return false; seen[k] = 1; return true; });   // 同じ日の重複は1つ(記録側が優先されるよう先に記録を見る必要はなく、同日は同一評価とみなす)
       h.sort(function (a, b) { return a[0] < b[0] ? -1 : (a[0] > b[0] ? 1 : 0); });
       var last = h.length ? h[h.length - 1] : null, prev = h.length > 1 ? h[h.length - 2] : null;
-      var ruleRest = !!(last && prev && last[2] === '見送り' && prev[2] === '見送り' && last[1] !== null && last[1] !== undefined && last[1] <= REST_SCORE);
+      var ruleRest = !!(last && prev && last[2] === '見送り' && prev[2] === '見送り');
       var until = last ? addDays(last[0], REST_DAYS) : null;
       var status, why = '';
       if (last && last[0] >= since) status = 'done';
       else if (ov[c] === 'active') status = 'todo';
       else if (ov[c] === 'rest') { status = 'rest'; why = '手動で休み'; }
-      else if (ruleRest && until > today) { status = 'rest'; why = '見送り2回連続・前回' + last[1] + '点(' + until + 'まで休み)'; }
+      else if (ruleRest && until > today) { status = 'rest'; why = '見送り2回連続(' + until + 'まで休み)'; }
       else status = 'todo';
       var act = last ? String(last[2] || '') : '';
       var pr = act.indexOf('買い') === 0 ? 0 : (act.indexOf('監視') === 0 ? 1 : 2);

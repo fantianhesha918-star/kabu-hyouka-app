@@ -123,6 +123,7 @@ main{overflow-x:hidden}
 .rc .nm{font-weight:700;font-size:16px;display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}
 .rc .nm small{color:var(--sub);font-weight:500;font-size:12px}
 .rc .meta{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.mini.pass2{background:#3b3b3b;color:#fff}
 .mini{font-size:12px;padding:2px 9px;border-radius:999px;font-weight:700}
 .rc .px{font-size:13px;color:var(--sub);display:flex;flex-wrap:wrap;gap:4px 14px}
 .rc .px b{color:var(--ink)}
@@ -735,9 +736,11 @@ function renderList(){
       var pv=grp[1], ds=Number(r['最終スコア'])-Number(pv['最終スコア']);
       hist='<div class="px" style="margin-top:4px"><span class="mini" style="background:var(--soft);color:var(--sub)">評価'+grp.length+'回</span><span>前回 '+esc(dlabel(pv,grp))+' '+esc(pv['質的評価'])+' '+esc(pv['最終スコア'])+'点'+(isNaN(ds)?'':' → '+(ds>0?'+':'')+ds)+'</span></div>';
     }
+    var p2=grp.length>1&&String(grp[0]['行動判定']).indexOf('見送り')===0&&String(grp[1]['行動判定']).indexOf('見送り')===0;
+    if(!p2&&Q){ Q.list.forEach(function(x){ if(x.c===k&&x.ruleRest) p2=true; }); }
     return '<button class="rc" data-code="'+esc(k)+'"><div class="sc num '+jc+'">'+esc(r['最終スコア'])+'</div><div>'+
       '<div class="nm">'+esc(r['銘柄名']||'(名称なし)')+'<small class="num">'+esc(r['銘柄コード'])+' / '+esc(r['業種'])+'</small></div>'+
-      '<div class="meta"><span class="mini '+jc+'">'+esc(r['質的評価'])+'</span><span class="mini '+ac+'">'+esc(r['行動判定'])+'</span>'+(isPending(r)?'<span class="mini" style="background:var(--watch-bg);color:var(--watch)">未送信</span>':'')+(r['優待']==='あり'?'<span class="mini" style="background:var(--soft);color:var(--sub)">優待あり</span>':'')+'</div>'+
+      '<div class="meta"><span class="mini '+jc+'">'+esc(r['質的評価'])+'</span><span class="mini '+ac+'">'+esc(r['行動判定'])+'</span>'+(p2?'<span class="mini pass2">見送り2回以上</span>':'')+(isPending(r)?'<span class="mini" style="background:var(--watch-bg);color:var(--watch)">未送信</span>':'')+(r['優待']==='あり'?'<span class="mini" style="background:var(--soft);color:var(--sub)">優待あり</span>':'')+'</div>'+
       '<div class="px num"><span>株価 <b>'+fmt(p)+'</b></span><span>基準 <b>'+(b>0?fmt(b):'-')+'</b></span>'+(gapT?'<span>'+gapT+'</span>':'')+'<span>利回り <b>'+(r['配当利回り']===null||r['配当利回り']===''?'-':fmt(r['配当利回り'],2)+'%')+'</b></span></div>'+
       '<div class="px" style="margin-top:2px"><span>評価日 '+esc(String(r['評価日']).slice(0,10))+'</span></div>'+hist+'</div></button>';
   }).join('');
