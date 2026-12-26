@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1c5a46">
-<meta name="app-version" content="20261226162445">
+<meta name="app-version" content="20261226162529">
 <title>株買付判断</title>
 <style>
 :root{
@@ -1174,7 +1174,7 @@ function renderTargets(){
   var cnt={todo:0,rest:0,done:0}; Q.list.forEach(function(x){ cnt[x.status]++; });
   var F=[['todo','未評価'],['rest','休み'],['done','評価済み'],['all','すべて']];
   $('#tFilter').innerHTML=F.map(function(f){ var n=f[0]==='all'?Q.list.length:cnt[f[0]]; return '<button data-f="'+f[0]+'" aria-pressed="'+(tFilter===f[0])+'">'+f[1]+'<span class="n">'+n+'</span></button>'; }).join('');
-  $('#tNote').textContent='今期の開始日: '+Q.since+'(これ以降に評価した銘柄が「評価済み」)。休み: 見送りが2回続き前回10点以下の銘柄は、前回評価から約10か月は評価しません。';
+  $('#tNote').innerHTML='<b>'+esc(periodLabel(Q.since))+'(今期)</b>: 評価済み '+cnt.done+' / '+Q.list.length+'件。今期に評価して保存すると、自動で「評価済み」に移ります(スマホは公開後に反映)。休み: 見送りが2回続いた銘柄は、手動で評価し直すか休みを解除するまで評価しません。';
   var q=($('#tq').value||'').trim().toLowerCase(), order={todo:0,rest:1,done:2};
   var rows=Q.list.filter(function(x){ return (tFilter==='all'||x.status===tFilter) && (!q || (x.c+' '+x.n).toLowerCase().indexOf(q)>=0); });
   if(tFilter==='todo'){ var pos={}; Q.next.forEach(function(x,i){pos[x.c]=i}); rows.sort(function(a,b){return pos[a.c]-pos[b.c]}); }
