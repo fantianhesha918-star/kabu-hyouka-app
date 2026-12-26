@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1c5a46">
-<meta name="app-version" content="20261226145330">
+<meta name="app-version" content="20261226145616">
 <title>株買付判断</title>
 <style>
 :root{
@@ -703,6 +703,13 @@ function updateSync(){
   else if(dirHandle){ b.textContent='保存先: 再接続する'; b.className='sync only-pc'; }
   else { b.textContent='保存先を選ぶ'; b.className='sync only-pc'; }
 }
+// 開き直した直後は書き込み許可が切れていることがある。最初のクリック(どこでも)で自動的に許可を求め、ボタンを探さなくてよいようにする
+var autoAsked=false;
+document.addEventListener('click',function(e){
+  if(autoAsked||!dirHandle||dirOK||(e.target.closest&&e.target.closest('#syncBtn'))) return;
+  autoAsked=true;
+  try{ dirHandle.requestPermission({mode:'readwrite'}).then(function(p){ dirOK=(p==='granted'); updateSync(); if(dirOK) toast('保存先に再接続しました'); },function(){ autoAsked=false; }); }catch(err){ autoAsked=false; }
+},true);
 $('#syncBtn').addEventListener('click',function(){
   if(!canWrite){ toast('このブラウザでは閲覧専用です。評価はPCのChrome/Edgeで行います。'); return; }
   if(dirHandle && !dirOK){
