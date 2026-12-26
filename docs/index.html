@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1c5a46">
-<meta name="app-version" content="20261226161510">
+<meta name="app-version" content="20261226162445">
 <title>株買付判断</title>
 <style>
 :root{
@@ -151,6 +151,10 @@ dialog::backdrop{background:rgba(20,30,25,.5)}
 .updbar{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:60;display:flex;align-items:center;gap:8px;background:#222;color:#fff;border-radius:14px;padding:10px 14px;box-shadow:0 6px 24px rgba(0,0,0,.35)}.updbar span{flex:1;font-weight:700;font-size:14px}
 .hh{display:block;font-size:11px;font-weight:400;color:var(--sub,#6b7a72);line-height:1.3;margin-top:1px}.glhead{position:sticky;top:0;z-index:2;margin:-20px -20px 0;padding:20px 20px 10px;background:var(--card,#fff);border-bottom:1px solid var(--line)}.glg{font-weight:800;margin:14px 0 4px;padding-bottom:3px;border-bottom:2px solid var(--line)}.glt{padding:7px 0;border-bottom:1px solid var(--soft)}.glt b{font-size:14px}
 .charts{margin-top:14px}.chart{margin:0 0 12px;padding:8px 10px;border:1px solid var(--line);border-radius:10px}.chart .ct{font-weight:700;font-size:13px;margin-bottom:2px}
+.dsum{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:12px 0}.dsum>div{background:var(--soft);border-radius:10px;padding:8px 10px}.dsum small{display:block;font-size:11px;color:var(--sub)}.dsum b{font-size:15px}
+.dgp{margin:14px 0 4px}.dgp h4{margin:0 0 4px;display:flex;justify-content:space-between;align-items:baseline;font-size:14px;border-bottom:2px solid var(--line);padding-bottom:4px}.dgp .st{font-weight:800}
+.dgp .it{display:grid;grid-template-columns:1fr auto 44px;gap:8px;align-items:center;padding:4px 0;font-size:13px;border-bottom:1px solid var(--soft)}.dgp .it .rw{color:var(--sub)}
+details.dref{margin:14px 0}details.dref>summary{cursor:pointer;font-weight:700;font-size:14px;padding:6px 0}
 .dgrid{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:2px 12px;font-size:13px;margin:12px 0}
 @media(max-width:480px){.dgrid{grid-template-columns:auto 1fr}}
 .dgrid div:nth-child(odd){color:var(--sub)}
@@ -373,7 +377,7 @@ textarea.io{width:100%;min-height:120px;font-size:12px}
 var E = window.KabuEngine;
 var $ = function(s,r){return (r||document).querySelector(s)};
 var $$ = function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))};
-var COLS = ['評価日','銘柄コード','銘柄名','業種','質的評価','行動判定','現在株価','購入基準','旧スコア','追加調整','最終スコア','配当利回り','配当性向','連続増配','10年増配','10年減配','メモ','割安度','自己資本','有利子','ROE','ROA','黒字年数','優待','優待の内容','予想配当性向','営業利益前期比','ミックス係数','簡易理論株価','安全域','実績1株配当','予想増配率','増配率3年','増配率5年','増配率10年','推移','配当方針点','配当方針条件','配当方針の根拠','個別メモ'];
+var COLS = ['評価日','銘柄コード','銘柄名','業種','質的評価','行動判定','現在株価','購入基準','旧スコア','追加調整','最終スコア','配当利回り','配当性向','連続増配','10年増配','10年減配','メモ','割安度','自己資本','有利子','ROE','ROA','黒字年数','優待','優待の内容','予想配当性向','営業利益前期比','ミックス係数','簡易理論株価','安全域','実績1株配当','予想増配率','増配率3年','増配率5年','増配率10年','推移','配当方針点','配当方針条件','配当方針の根拠','個別メモ','内訳'];
 var LS = 'kabu_records_v1';
 var canWrite = ('showDirectoryPicker' in window);
 var dirHandle = null, dirOK = false;
@@ -625,7 +629,8 @@ function buildRecord(){
     'ミックス係数':rf.mix,'簡易理論株価':rf.theory,'安全域':rf.safety,
     '実績1株配当':(parseFloat(S.dps0)>0?parseFloat(S.dps0):null),'予想増配率':rf.dgNext,'増配率3年':rf.dg3,'増配率5年':rf.dg5,'増配率10年':rf.dg10,
     '配当方針点':(S.b3base===''||S.b3base===undefined)?null:Number(S.b3base),'配当方針条件':S.b3cond||'','配当方針の根拠':S.b3note||'','個別メモ':S.memo||'',
-    '推移':(S.series&&(S.series.perf||S.series.cf||S.series.div))?JSON.stringify(S.series):''
+    '推移':(S.series&&(S.series.perf||S.series.cf||S.series.div))?JSON.stringify(S.series):'',
+    '内訳':JSON.stringify(r.items.concat(r.extra).map(function(it){ return [it.key,(it.raw===undefined?null:it.raw),it.pts]; }))
   };
 }
 /* ---------- スマホ用: 未送信の記録(スマホ内に保存→PCへ送る) ---------- */
@@ -838,7 +843,7 @@ $('#fsort').addEventListener('change',function(){F.sort=this.value;renderList();
 
 /* ---------- 銘柄の詳細(日付タブ・比較) ---------- */
 var D={code:null,sel:null,cmp:false,a:null,b:null};
-var CMP_SKIP={'銘柄コード':1,'銘柄名':1,'メモ':1,'推移':1,'配当方針根拠':1};
+var CMP_SKIP={'内訳':1,'銘柄コード':1,'銘柄名':1,'メモ':1,'推移':1,'配当方針根拠':1};
 function openDetail(code,rec){
   var g=groups()[code]; if(!g) return;
   D.code=code; D.sel=(rec&&g.indexOf(rec)>=0)?rec:g[0]; D.cmp=false; D.a=g[1]||null; D.b=g[0];
@@ -965,6 +970,20 @@ function chartsHtml(r,g){
   if(!sr) out+='<p class="hint">この評価には業績の推移データがありません。再評価して保存すると、グラフが出ます。</p>';
   return '<div class="charts">'+out+'</div>';
 }
+var GRP=[{n:'配当',k:['yield','payout','inc','inc10','dec10','b1','b3','b5']},{n:'業績・財務',k:['roe','eq','debt','profit','roa','b2']},{n:'割安度',k:['per','pbr','perpbr']}];
+var KLAB={yield:'予想配当利回り',payout:'配当性向',inc:'連続増配年数',inc10:'10年増配回数',dec10:'10年減配回数',b1:'予想配当性向(B1)',b3:'配当方針(B3)',b5:'営業CFカバー(B5)',roe:'ROE',eq:'自己資本比率',debt:'有利子負債比率',profit:'黒字年数',roa:'ROA(金融のみ)',b2:'営業利益トレンド(B2)',per:'予想PER',pbr:'PBR',perpbr:'PER×PBRチェック'};
+var KUNIT={per:'倍',pbr:'倍',roe:'%',roa:'%',eq:'%',debt:'%',yield:'%',payout:'%',inc:'期',profit:'期',inc10:'回',dec10:'回',b1:'%',b2:'%',b5:'%'};
+function kRaw(k,v){ if(k==='perpbr') return ''; if(v===null||v===undefined) return '未入力'; if(k==='b3') return '基本点 '+v; return fmt(v,2).replace(/\.?0+$/,'')+(KUNIT[k]||''); }
+function breakdownHtml(r){
+  var b=null; try{ b=r['内訳']?JSON.parse(r['内訳']):null; }catch(e){ b=null; }
+  if(!b) return '';
+  var by={}; b.forEach(function(x){ by[x[0]]=x; });
+  return GRP.map(function(g){
+    var rows='', sum=0;
+    g.k.forEach(function(k){ var x=by[k]; if(!x) return; sum+=Number(x[2])||0; rows+='<div class="it"><span>'+esc(KLAB[k]||k)+'</span><span class="rw num">'+esc(kRaw(k,x[1]))+'</span>'+ptsHtml(Number(x[2])||0)+'</div>'; });
+    return '<div class="dgp"><h4><span>'+esc(g.n)+'</span><span class="st">小計 '+(sum>0?'+':'')+sum+'点</span></h4>'+rows+'</div>';
+  }).join('');
+}
 var HINT={'ミックス係数':'PER×PBR。5以下で魅力的','簡易理論株価':'BPS+予想EPS×10。株価がこれより安いと割安','安全域':'理論株価÷株価。2以上で合格、3以上で魅力的','予想増配率':'予想配当÷実績配当。プラスなら増配予想','増配率3年':'配当の年平均成長率','増配率5年':'配当の年平均成長率','増配率10年':'配当の年平均成長率','配当方針点':'0〜3点。裏づけが弱いと減点','割安度':'PER・PBRを業種平均と比べた判定','購入基準':'この株価以下なら買い(5%上までは分割)','営業利益前期比':'-10%以下で減点、-30%以下でさらに減点'};
 function lab(c){ return esc(c)+(HINT[c]?'<small class="hh">'+esc(HINT[c])+'</small>':''); }
 function renderDetail(){
@@ -982,9 +1001,18 @@ function renderDetail(){
   h+='</div>';
   if(!D.cmp){
     var r=D.sel;
-    var rows=COLS.filter(function(c){return !CMP_SKIP[c]}).map(function(c){ return '<div>'+lab(c)+'</div><div class="num">'+esc(cell(r,c))+'</div>'; }).join('');
+    var bd=breakdownHtml(r);
+    var grid=function(cols){ return '<div class="dgrid">'+cols.map(function(c){ return '<div>'+lab(c)+'</div><div class="num">'+esc(cell(r,c))+'</div>'; }).join('')+'</div>'; };
+    var px=Number(r['現在株価']), bb=Number(r['購入基準']);
     h+='<div style="display:flex;align-items:center;gap:10px"><span class="vbadge '+jclass(r['質的評価'])+'" style="font-size:18px">'+esc(r['質的評価'])+' '+esc(r['最終スコア'])+'</span><span class="sub">'+(r===latest?'最新の評価':'過去の評価')+' / '+esc(String(r['評価日']).slice(0,10))+'</span></div>';
-    h+='<div class="dgrid">'+rows+'</div>'+(r['メモ']?'<div class="memo">'+esc(r['メモ'])+'</div>':'');
+    h+='<div class="dsum"><div><small>行動判定</small><b>'+esc(actLabel(r)||'-')+'</b></div><div><small>現在株価</small><b>'+esc(cell(r,'現在株価'))+'</b></div><div><small>購入基準</small><b>'+esc(cell(r,'購入基準'))+'</b></div><div><small>株価÷基準</small><b>'+((px>0&&bb>0)?fmt(px/bb,2)+'倍':'-')+'</b></div><div><small>割安度</small><b>'+esc(cell(r,'割安度'))+'</b></div></div>';
+    h+=(r['メモ']?'<div class="memo">'+esc(r['メモ'])+'</div>':'');
+    if(bd){
+      h+='<div style="font-size:13px;color:var(--sub);margin-top:12px">点数の内訳(旧スコア '+esc(cell(r,'旧スコア'))+' + 追加調整 '+esc(cell(r,'追加調整'))+' = '+esc(cell(r,'最終スコア'))+')</div>'+bd;
+    } else {
+      h+='<details class="dref" open><summary>入力値(項目別の点数は、再評価して保存すると出ます)</summary>'+grid(['旧スコア','追加調整','配当利回り','配当性向','連続増配','10年増配','10年減配','自己資本','有利子','ROE','ROA','黒字年数'])+'</details>';
+    }
+    h+='<details class="dref"><summary>参考情報(点数には入りません)</summary>'+grid(['ミックス係数','簡易理論株価','安全域','予想増配率','増配率3年','増配率5年','増配率10年','実績1株配当','予想配当性向','営業利益前期比','優待','優待の内容','配当方針点','配当方針条件','配当方針の根拠','個別メモ'])+'</details>';
     h+=chartsHtml(r,g);
     h+='<div class="btnrow"><button class="btn ghost sm" id="dRe">この銘柄を再評価</button><button class="btn ghost sm only-pc" id="dDel" style="color:var(--neg)">この回の記録を削除</button></div>';
   } else {
@@ -1101,7 +1129,7 @@ $('#ioImport').addEventListener('click',function(){
   lines.forEach(function(l,idx){
     var c=l.split('\t'); if(c.length<11){skipped++;return;}
     if(!/^\d{4}[-\/]\d{1,2}[-\/]\d{1,2}/.test(c[0].trim())){skipped++;return;}
-    var rec={}; COLS.forEach(function(k,j){ var v=c[j]; if(v===undefined||v===''){rec[k]=(k==='メモ'||k==='優待の内容'||k==='優待')?'':null;return;} var num=Number(v.replace(/,/g,'')); rec[k]=(v.trim()!==''&&!isNaN(num)&&['銘柄名','業種','質的評価','行動判定','メモ','割安度','優待','優待の内容','評価日','配当方針の根拠','個別メモ','配当方針条件','推移'].indexOf(k)<0)?num:v;});
+    var rec={}; COLS.forEach(function(k,j){ var v=c[j]; if(v===undefined||v===''){rec[k]=(k==='メモ'||k==='優待の内容'||k==='優待')?'':null;return;} var num=Number(v.replace(/,/g,'')); rec[k]=(v.trim()!==''&&!isNaN(num)&&['銘柄名','業種','質的評価','行動判定','メモ','割安度','優待','優待の内容','評価日','配当方針の根拠','個別メモ','配当方針条件','推移','内訳'].indexOf(k)<0)?num:v;});
     var d=c[0].trim().replace(/\//g,'-').split('-'); rec['評価日']=d[0]+'-'+String(d[1]).padStart(2,'0')+'-'+String(d[2]).slice(0,2).padStart(2,'0');
     var dup=db.records.some(function(o){return String(o['銘柄コード'])===String(rec['銘柄コード'])&&String(o['評価日']).slice(0,10)===rec['評価日'];});
     if(!dup){ db.records.push(rec); n++; } else skipped++;
