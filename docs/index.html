@@ -158,7 +158,7 @@ dialog::backdrop{background:rgba(20,30,25,.5)}
 .nextbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--buy);border-radius:var(--radius);padding:12px 14px;margin-bottom:14px}
 .nextbar .nx{flex:1 1 220px;min-width:0}.nextbar .nx b{font-size:17px}.nextbar .nx .sub{margin-top:2px}
 .trow{display:grid;grid-template-columns:54px 1fr auto;gap:4px 10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
-.trow .tc{font-weight:800}.trow .tn{font-weight:700}.trow .tm{grid-column:2;color:var(--sub);font-size:12.5px}
+.tlink{color:inherit;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}.trow .tc{font-weight:800}.trow .tn{font-weight:700}.trow .tm{grid-column:2;color:var(--sub);font-size:12.5px}
 .trow .ta{grid-column:3;grid-row:1/3;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .tbadge{display:inline-block;font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 8px;margin-left:6px;background:var(--soft);color:var(--sub)}
 .tbadge.todo{background:#e6f0ff;color:#245}.tbadge.rest{background:#f1ecdf;color:#775}.tbadge.done{background:#e3f4e8;color:#2a6}
@@ -298,12 +298,14 @@ textarea.io{width:100%;min-height:120px;font-size:12px}
   <div class="toolbar">
     <div class="seg" id="fJudge"></div>
     <label class="togg"><input type="checkbox" id="fNow"> 今すぐ買える</label>
+    <label class="togg"><input type="checkbox" id="fP2"> 見送り2回以上のみ</label>
     <input type="search" id="fq" placeholder="コード・銘柄名で検索">
     <select id="fsort">
       <option value="score">最終スコア順</option>
       <option value="date">評価日が新しい順</option>
       <option value="code">コード順</option>
       <option value="cheap">基準より安い順</option>
+      <option value="safety">安全域が高い順</option>
     </select>
     <span class="spacer"></span>
     <button class="btn ghost sm only-pc" id="ioBtn">取り込み・書き出し</button>
@@ -612,7 +614,7 @@ function saveRecord(){
     if(mode==='phone') m+='(スマホ内に保存。PCへは記録タブの「PCに送る」から)';
     else if(mode==='file') m+='(records.jsonを更新。スマホへは「公開」を実行)';
     else m+='(このブラウザ内のみ。右上の保存先を接続するとスマホ用に反映できます)';
-    toast(m,5200); renderList(); afterSave(rec);
+    toast(m,5200); renderList(); afterSave(rec); resetForm();
   });
 }
 
@@ -689,7 +691,7 @@ $('#syncBtn').addEventListener('click',function(){
 });
 
 /* ---------- 記録一覧(銘柄ごとに最新だけ表示。過去は詳細の日付タブ) ---------- */
-var F={judge:'all',now:false,q:'',sort:'score'};
+var F={judge:'all',now:false,p2:false,q:'',sort:'score'};
 function judgeOf(r){ var v=String(r['質的評価']||''); return v.indexOf('買い')===0?'買い':(v.indexOf('監視')===0?'監視':(v.indexOf('見送り')===0?'見送り':'その他')); }
 function isNow(r){ return String(r['行動判定']||'').indexOf('買い')===0; }
 function cheapness(r){ var p=Number(r['現在株価']), b=Number(r['購入基準']); return (p>0&&b>0)? p/b : 99; }
@@ -697,6 +699,11 @@ function groups(){
   var m={}; db.records.forEach(function(r){ var k=String(r['銘柄コード']); (m[k]=m[k]||[]).push(r); });
   Object.keys(m).forEach(function(k){ m[k].sort(function(a,b){ return String(b['評価日']).localeCompare(String(a['評価日'])); }); });
   return m;
+}
+function isPass2(k,grp){
+  var p2=grp.length>1&&String(grp[0]['行動判定']).indexOf('見送り')===0&&String(grp[1]['行動判定']).indexOf('見送り')===0;
+  if(!p2&&Q){ Q.list.forEach(function(x){ if(x.c===k&&x.ruleRest) p2=true; }); }
+  return p2;
 }
 function dlabel(r,grp){
   var d=String(r['評価日']).slice(0,10), yymm=d.slice(2,4)+d.slice(5,7);
@@ -715,12 +722,14 @@ function renderList(){
   var rows=recs.filter(function(r){
     if(F.judge!=='all' && judgeOf(r)!==F.judge) return false;
     if(F.now && !isNow(r)) return false;
+    if(F.p2 && !isPass2(String(r['銘柄コード']),g[String(r['銘柄コード'])])) return false;
     if(q && (String(r['銘柄コード'])+' '+String(r['銘柄名'])).toLowerCase().indexOf(q)<0) return false;
     return true;
   });
   rows.sort(function(a,b){
     if(F.sort==='score') return (Number(b['最終スコア'])||-99)-(Number(a['最終スコア'])||-99);
     if(F.sort==='date') return String(b['評価日']).localeCompare(String(a['評価日']));
+    if(F.sort==='safety') return (Number(b['安全域'])||-99)-(Number(a['安全域'])||-99);
     if(F.sort==='code') return String(a['銘柄コード']).localeCompare(String(b['銘柄コード']),undefined,{numeric:true});
     return cheapness(a)-cheapness(b);
   });
@@ -736,8 +745,7 @@ function renderList(){
       var pv=grp[1], ds=Number(r['最終スコア'])-Number(pv['最終スコア']);
       hist='<div class="px" style="margin-top:4px"><span class="mini" style="background:var(--soft);color:var(--sub)">評価'+grp.length+'回</span><span>前回 '+esc(dlabel(pv,grp))+' '+esc(pv['質的評価'])+' '+esc(pv['最終スコア'])+'点'+(isNaN(ds)?'':' → '+(ds>0?'+':'')+ds)+'</span></div>';
     }
-    var p2=grp.length>1&&String(grp[0]['行動判定']).indexOf('見送り')===0&&String(grp[1]['行動判定']).indexOf('見送り')===0;
-    if(!p2&&Q){ Q.list.forEach(function(x){ if(x.c===k&&x.ruleRest) p2=true; }); }
+    var p2=isPass2(k,grp);
     return '<button class="rc" data-code="'+esc(k)+'"><div class="sc num '+jc+'">'+esc(r['最終スコア'])+'</div><div>'+
       '<div class="nm">'+esc(r['銘柄名']||'(名称なし)')+'<small class="num">'+esc(r['銘柄コード'])+' / '+esc(r['業種'])+'</small></div>'+
       '<div class="meta"><span class="mini '+jc+'">'+esc(r['質的評価'])+'</span><span class="mini '+ac+'">'+esc(r['行動判定'])+'</span>'+(p2?'<span class="mini pass2">見送り2回以上</span>':'')+(isPending(r)?'<span class="mini" style="background:var(--watch-bg);color:var(--watch)">未送信</span>':'')+(r['優待']==='あり'?'<span class="mini" style="background:var(--soft);color:var(--sub)">優待あり</span>':'')+'</div>'+
@@ -749,6 +757,7 @@ function renderList(){
   $('#recFoot').textContent = recs.length ? (rows.length+' / '+recs.length+' 銘柄を表示(各銘柄の最新の評価。全'+db.records.length+'件'+(db.updated?'、更新 '+db.updated.slice(0,16).replace('T',' '):'')+')') : '';
 }
 $('#fNow').addEventListener('change',function(){F.now=this.checked;renderList();});
+$('#fP2').addEventListener('change',function(){F.p2=this.checked;renderList();});
 $('#fq').addEventListener('input',function(){F.q=this.value;renderList();});
 $('#fsort').addEventListener('change',function(){F.sort=this.value;renderList();});
 
@@ -856,6 +865,7 @@ $('#ioImport').addEventListener('click',function(){
 /* ---------- 評価リスト(順番に評価する・見送りが続く銘柄は休み) ---------- */
 var TG=[], OVK='kabu_target_over_v1', OV={}, SKIPPED=[], Q=null, tFilter='todo';
 try{ OV=JSON.parse(localStorage.getItem(OVK)||'{}')||{}; }catch(e){ OV={}; }
+function mergeOV(){ var d=db.overrides||{}; Object.keys(d).forEach(function(k){ if(!(k in OV)) OV[k]=d[k]; }); db.overrides=OV; }
 function loadTargets(){
   return fetch('targets.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).catch(function(){return null})
     .then(function(j){ if(j&&j.targets) TG=j.targets; });
@@ -866,6 +876,7 @@ function copyText(t){
   return Promise.resolve(fb());
 }
 function refreshQueue(){
+  mergeOV();
   Q = TG.length ? E.buildQueue(TG, db.records, {today:today(), overrides:OV, skipped:SKIPPED}) : null;
   renderNext();
 }
@@ -898,7 +909,7 @@ function renderTargets(){
     var act='';
     if(x.status==='todo') act='<button class="btn ghost sm only-pc" data-a="copy" data-c="'+esc(x.c)+'">コピー</button><button class="btn ghost sm only-pc" data-a="rest" data-c="'+esc(x.c)+'">休みにする</button>';
     else if(x.status==='rest') act='<button class="btn ghost sm only-pc" data-a="wake" data-c="'+esc(x.c)+'">休みを解除</button>';
-    return '<div class="trow"><div class="tc num">'+esc(x.c)+'</div><div class="tn">'+esc(x.n)+'<span class="tbadge '+x.status+'">'+nm[x.status]+'</span></div><div class="ta">'+act+'</div>'+
+    return '<div class="trow"><div class="tc num">'+esc(x.c)+'</div><div class="tn">'+(canWrite?'<a href="#" class="tlink" data-c="'+esc(x.c)+'">'+esc(x.n)+'</a>':esc(x.n))+'<span class="tbadge '+x.status+'">'+nm[x.status]+'</span></div><div class="ta">'+act+'</div>'+
       '<div class="tm">'+esc(x.i||'')+' / '+esc(lastText(x))+(x.why?' / '+esc(x.why):'')+'</div></div>';
   }).join('');
   $('#tEmpty').hidden = rows.length>0;
@@ -906,11 +917,15 @@ function renderTargets(){
 $('#tFilter').addEventListener('click',function(e){ var b=e.target.closest('button'); if(!b) return; tFilter=b.dataset.f; renderTargets(); });
 $('#tq').addEventListener('input',renderTargets);
 $('#tlist').addEventListener('click',function(e){
+  var lk=e.target.closest('a.tlink');
+  if(lk){ e.preventDefault(); var t0=null; Q.list.forEach(function(x){ if(x.c===lk.dataset.c) t0=x; });
+    resetForm(); setField('code',lk.dataset.c); setField('name',t0?t0.n:''); showView('eval'); recalc(); window.scrollTo(0,0); return; }
   var b=e.target.closest('button'); if(!b) return; var c=b.dataset.c, a=b.dataset.a;
   if(a==='copy'){ copyText(c).then(function(ok){ toast(ok?('コード '+c+' をコピーしました'):'コピーできませんでした。コード: '+c); }); return; }
   if(a==='rest') OV[c]='rest';
   if(a==='wake'){ if(OV[c]==='rest') delete OV[c]; else OV[c]='active'; }
   try{ localStorage.setItem(OVK,JSON.stringify(OV)); }catch(err){}
+  db.overrides=OV; persist().then(function(m){ toast(m==='file'?'休みの指定を records.json に保存しました(スマホへは「公開」を実行)':'休みの指定をこのブラウザに保存しました'); });
   refreshQueue(); renderTargets();
 });
 
