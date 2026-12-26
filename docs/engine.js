@@ -512,7 +512,7 @@
     return o;
   }
   // 評価リスト: 候補銘柄(targets)と評価記録(records)から、各銘柄の状態(未評価/休み/済)と順番を決める
-  //  休みの条件: 直近2回の行動判定がどちらも「見送り」(点数は問わない)。最後の評価から REST_DAYS 日は評価しない。
+  //  休みの条件: 直近2回の行動判定がどちらも「見送り」(点数は問わない)。期限なし(自分で評価し直して見送り以外が出るまで休み)。
   //  済み: 今期の開始日(6/1か12/1の直近)以降に評価がある。overrides[code] = 'rest' | 'active' で手動指定を優先。
   var REST_DAYS = 300, REST_SCORE = 10;
   function roundStart(today) {
@@ -541,7 +541,7 @@
       if (last && last[0] >= since) status = 'done';
       else if (ov[c] === 'active') status = 'todo';
       else if (ov[c] === 'rest') { status = 'rest'; why = '手動で休み'; }
-      else if (ruleRest && until > today) { status = 'rest'; why = '見送り2回連続(' + until + 'まで休み)'; }
+      else if (ruleRest) { status = 'rest'; why = '見送り2回連続(自分で評価し直すまで休み)'; }
       else status = 'todo';
       var act = last ? String(last[2] || '') : '';
       var pr = act.indexOf('買い') === 0 ? 0 : (act.indexOf('監視') === 0 ? 1 : 2);
