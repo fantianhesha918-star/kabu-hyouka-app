@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1c5a46">
-<meta name="app-version" content="20261226145616">
+<meta name="app-version" content="20261226145819">
 <title>株買付判断</title>
 <style>
 :root{
@@ -631,6 +631,10 @@ function store(rec){
 }
 function saveRecord(){
   if(!cur||!cur.ok) return;
+  if(dirHandle&&!dirOK){ if(!asking) askCount=0; askPerm().then(function(){ doSave(); }); return; }
+  doSave();
+}
+function doSave(){
   var rec=buildRecord(), replaced=false;
   for(var i=0;i<db.records.length;i++){
     var o=db.records[i];
@@ -699,17 +703,21 @@ function loadAll(){
 function updateSync(){
   var b=$('#syncBtn'); if(!b) return;
   if(!canWrite){ b.textContent='閲覧専用'; b.className='sync only-pc'; return; }
-  if(dirHandle && dirOK){ b.textContent='保存先: 接続済み'; b.className='sync ok only-pc'; }
-  else if(dirHandle){ b.textContent='保存先: 再接続する'; b.className='sync only-pc'; }
+  if(dirHandle && dirOK){ b.textContent='保存先: 接続済み'; b.className='sync ok only-pc'; b.style.background=''; b.style.color=''; }
+  else if(dirHandle){ b.textContent='保存先: 未接続(押して再接続)'; b.className='sync only-pc'; b.style.background='#c0504d'; b.style.color='#fff'; }
   else { b.textContent='保存先を選ぶ'; b.className='sync only-pc'; }
 }
-// 開き直した直後は書き込み許可が切れていることがある。最初のクリック(どこでも)で自動的に許可を求め、ボタンを探さなくてよいようにする
-var autoAsked=false;
-document.addEventListener('click',function(e){
-  if(autoAsked||!dirHandle||dirOK||(e.target.closest&&e.target.closest('#syncBtn'))) return;
-  autoAsked=true;
-  try{ dirHandle.requestPermission({mode:'readwrite'}).then(function(p){ dirOK=(p==='granted'); updateSync(); if(dirOK) toast('保存先に再接続しました'); },function(){ autoAsked=false; }); }catch(err){ autoAsked=false; }
-},true);
+// 開き直した直後は書き込み許可が切れていることがある。クリック・キー入力・貼り付けのたびに、許可されるまで自動で許可を求める(3回まで)
+var askCount=0, asking=false, askP=null;
+function askPerm(){
+  if(asking&&askP) return askP;
+  if(!dirHandle||dirOK||askCount>=3) return Promise.resolve(dirOK);
+  asking=true; askCount++;
+  askP=dirHandle.requestPermission({mode:'readwrite'}).then(function(p){ asking=false; dirOK=(p==='granted'); updateSync(); if(dirOK){ toast('保存先に再接続しました'); } return dirOK; },function(){ asking=false; return false; });
+}
+['pointerdown','keydown','paste'].forEach(function(ev){
+  document.addEventListener(ev,function(e){ if(e.target.closest&&e.target.closest('#syncBtn')) return; try{ askPerm(); }catch(err){ asking=false; } },true);
+});
 $('#syncBtn').addEventListener('click',function(){
   if(!canWrite){ toast('このブラウザでは閲覧専用です。評価はPCのChrome/Edgeで行います。'); return; }
   if(dirHandle && !dirOK){
