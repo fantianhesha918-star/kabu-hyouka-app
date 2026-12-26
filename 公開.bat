@@ -23,6 +23,10 @@ if exist check_records.js (
     )
   )
 )
+if exist stamp_version.js (
+  where node >nul 2>nul
+  if not errorlevel 1 node stamp_version.js
+)
 git add docs
 git commit -m "update records"
 git push
