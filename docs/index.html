@@ -444,7 +444,8 @@ $('#paste').addEventListener('input',function(){
       if(ck.block.divTotal){ chips.push('<span class="chip miss">配当総額(検算が合わず入力せず)</span>'); }
       else { setField('divTotal',String(dv.divTotal0)); S._divEst=false; chips.push('<span class="chip ok">配当金総額 '+fmt(dv.divTotal0)+'('+esc(String(dv.divTotalPeriod).replace(/^(\d{4})(\d{2})$/,'$1/$2'))+'期の実額)</span>'); }
     }
-  } else if(r.dpsFromYield && r.dpsAct!=null && !S.dps0){ setField('dps0',String(r.dpsAct)); }
+  } else if(r.dps0>0){ setField('dps0',String(r.dps0)); chips.push('<span class="chip ok">実績1株配当 約'+fmt(r.dps0,1)+'(実績利回りから逆算)</span>'); }
+  else if(r.dpsFromYield && r.dpsAct!=null && !S.dps0){ setField('dps0',String(r.dpsAct)); }
   if(!r.industry && r.sectorText && !S.industry) chips.push('<span class="chip miss">業種「'+esc(r.sectorText)+'」は一覧にありません。手で選んでください</span>');
   if(r.industry && !S.industry){ setField('industry',r.industry); chips.push('<span class="chip ok">業種 '+esc(r.industry)+'</span>'); }
   $('#pasteChips').innerHTML=chips.join('');

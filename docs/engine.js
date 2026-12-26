@@ -135,6 +135,9 @@
       var imp = Math.round(yv * out.price / 100 * 2) / 2;
       if (out.dps == null || Math.abs(out.dps - imp) > 0.5) { out.dpsAct = out.dps; out.dps = imp; out.dpsFromYield = true; }
     }
+    // 実績の1株配当: 指標一覧の「実績配当利回り」×現在値から逆算(配当ページが無くても今期の増配率が出せる)
+    var am = /実績配当利回り\s*([\d.,]+)\s*%/.exec(src);
+    if (am && out.price > 0) { var ay = parseNum(am[1]); if (ay > 0) { out.dps0 = Math.round(ay * out.price / 100 * 2) / 2; } }
     var mc = /時価総額\s*([\d,]+(?:\.\d+)?)億円/.exec(src);       // 概算: 1株配当 × 株式数(時価総額÷現在値)、百万円
     if (mc && out.price > 0 && out.dps != null) out.divEst = Math.round(out.dps * (parseNum(mc[1]) * 100) / out.price);
     // 業種: 「東証プライムパルプ・紙」の行、または「オリジナル業種分類：」の次の行から探す(なければ冒頭30行)
