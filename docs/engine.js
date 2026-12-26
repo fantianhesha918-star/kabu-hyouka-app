@@ -170,15 +170,16 @@
       if (t.length < 8) return;                                                // 配当ページのサマリー行など、短い行は業績表ではない
       if (!/%$/.test(t[1] || '')) return;                                      // 貸借対照表などの同形式の行を除く(前期比の%がある行だけ)
       if (t.length !== 10 || !/円$/.test(t[8])) {                               // 列数が合わない行は、別の年の値と取り違えないよう「値なし」で記録
-        rows.push({ ym: m[1] + m[2], forecast: /予/.test(m[3] || ''), op: null, opG: null, kei: null, keiG: null, eps: null, bps: null }); return;
+        rows.push({ ym: m[1] + m[2], forecast: /予/.test(m[3] || ''), sales: null, op: null, opG: null, kei: null, keiG: null, ni: null, eps: null, bps: null }); return;
       }
-      rows.push({ ym: m[1] + m[2], forecast: /予/.test(m[3] || ''), op: parseNum(t[2]), opG: parseNum(t[3]), kei: parseNum(t[4]), keiG: parseNum(t[5]), eps: parseNum(t[8]), bps: parseNum(t[9]) });
+      rows.push({ ym: m[1] + m[2], forecast: /予/.test(m[3] || ''), sales: parseNum(t[0]), ni: parseNum(t[6]), op: parseNum(t[2]), opG: parseNum(t[3]), kei: parseNum(t[4]), keiG: parseNum(t[5]), eps: parseNum(t[8]), bps: parseNum(t[9]) });
     });
     rows.sort(function (a, b) { return a.ym < b.ym ? -1 : (a.ym > b.ym ? 1 : 0); });
-    var out = { found: false, op0: null, opPrev: null, opNext: null, eps: null, period: '', fperiod: '' };
+    var out = { found: false, op0: null, opPrev: null, opNext: null, eps: null, period: '', fperiod: '', series: [] };
     var act = rows.filter(function (r) { return !r.forecast; }), fc = rows.filter(function (r) { return r.forecast; });
     if (act.length < 1) return out;
     out.found = true;
+    out.series = rows.filter(function (r) { return r.op !== null || r.sales !== null; }).map(function (r) { return { ym: r.ym, fc: r.forecast, sales: r.sales, op: r.op, ni: r.ni, eps: r.eps, bps: r.bps }; });
     var a0 = act[act.length - 1], a1 = act.length > 1 ? act[act.length - 2] : null;
     out.bps0 = a0.bps; out.op0 = a0.op; out.period = a0.ym; out.opG0 = a0.opG;
     out.opPrev = a1 ? a1.op : null;
@@ -234,10 +235,10 @@
       if (t.length !== 5 || t.some(function (x) { return /[%円]/.test(x); })) return;
       var v = parseNum(t[0]), iv = parseNum(t[1]), fv = parseNum(t[4]);
       var okSum = (v !== null && iv !== null && fv !== null) ? Math.abs(v + iv - fv) <= Math.max(1, Math.abs(fv) * 0.001) : false;
-      if (v !== null) rows.push({ ym: m[1] + m[2], cf: v, sumOK: okSum });
+      if (v !== null) rows.push({ ym: m[1] + m[2], cf: v, inv: iv, fcf: fv, sumOK: okSum });
     });
     rows.sort(function (a, b) { return a.ym < b.ym ? -1 : (a.ym > b.ym ? 1 : 0); });
-    var out = { found: rows.length > 0, cf0: null, cf3: null, period: '', sum0: false, sum3: false };
+    var out = { found: rows.length > 0, cf0: null, cf3: null, period: '', sum0: false, sum3: false, series: rows.map(function (r) { return { ym: r.ym, cf: r.cf, inv: r.inv, fcf: r.fcf }; }) };
     if (!rows.length) return out;
     out.cf0 = rows[rows.length - 1].cf; out.period = rows[rows.length - 1].ym; out.sum0 = rows[rows.length - 1].sumOK;
     if (rows.length >= 3) { var l3 = rows.slice(-3); out.cf3 = Math.round((l3[0].cf + l3[1].cf + l3[2].cf) / 3); out.sum3 = l3.every(function (r) { return r.sumOK; }); }
