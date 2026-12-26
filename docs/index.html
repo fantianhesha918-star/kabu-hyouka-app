@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1c5a46">
-<meta name="app-version" content="20261226154407">
+<meta name="app-version" content="20261226154541">
 <title>株買付判断</title>
 <style>
 :root{
@@ -806,7 +806,7 @@ function renderList(){
     var p2=isPass2(k,grp,r!==g[k][0]);
     return '<button class="rc" data-code="'+esc(k)+'"><div class="sc num '+jc+'">'+esc(r['最終スコア'])+'</div><div>'+
       '<div class="nm">'+esc(r['銘柄名']||'(名称なし)')+'<small class="num">'+esc(r['銘柄コード'])+' / '+esc(r['業種'])+'</small></div>'+
-      '<div class="meta"><span class="mini '+jc+'">'+esc(r['質的評価'])+'</span><span class="mini '+ac+'">'+esc(r['行動判定'])+'</span>'+(p2?'<span class="mini pass2">見送り2回以上</span>':'')+(isPending(r)?'<span class="mini" style="background:var(--watch-bg);color:var(--watch)">未送信</span>':'')+(r['優待']==='あり'?'<span class="mini" style="background:var(--soft);color:var(--sub)">優待あり</span>':'')+'</div>'+
+      '<div class="meta"><span class="mini '+ac+'">'+esc(r['行動判定'])+'</span>'+(p2?'<span class="mini pass2">見送り2回以上</span>':'')+(isPending(r)?'<span class="mini" style="background:var(--watch-bg);color:var(--watch)">未送信</span>':'')+(r['優待']==='あり'?'<span class="mini" style="background:var(--soft);color:var(--sub)">優待あり</span>':'')+'</div>'+
       '<div class="px num"><span>株価 <b>'+fmt(p)+'</b></span><span>基準 <b>'+(b>0?fmt(b):'-')+'</b></span>'+(gapT?'<span>'+gapT+'</span>':'')+'<span>利回り <b>'+(r['配当利回り']===null||r['配当利回り']===''?'-':fmt(r['配当利回り'],2)+'%')+'</b></span></div>'+
       '<div class="px" style="margin-top:2px"><span>評価日 '+esc(String(r['評価日']).slice(0,10))+'</span></div>'+hist+'</div></button>';
   }).join('');
