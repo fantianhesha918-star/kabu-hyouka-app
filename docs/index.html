@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1c5a46">
-<meta name="app-version" content="20261226153306">
+<meta name="app-version" content="20261226154407">
 <title>株買付判断</title>
 <style>
 :root{
@@ -101,7 +101,7 @@ details.sec[open]>summary::after{transform:rotate(-135deg)}
 .btnrow{display:flex;gap:8px;margin-top:12px}
 /* records */
 .toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
-.seg{display:flex;background:var(--soft);padding:3px;border-radius:999px;gap:2px}
+.periodbar{margin:0 0 10px;overflow-x:auto;width:max-content;max-width:100%}.seg{display:flex;background:var(--soft);padding:3px;border-radius:999px;gap:2px}
 .seg button{border:0;background:transparent;padding:7px 14px;border-radius:999px;font-weight:700;cursor:pointer;color:var(--sub);white-space:nowrap}
 .seg button .n{font-weight:500;margin-left:5px;font-size:12px}
 .seg button[aria-pressed="true"]{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
@@ -301,6 +301,7 @@ textarea.io{width:100%;min-height:120px;font-size:12px}
   <div class="empty" id="tEmpty" hidden>該当する銘柄がありません</div>
 </section>
 <section id="view-rec" hidden>
+  <div class="seg periodbar" id="fPeriod"></div>
   <div class="toolbar">
     <div class="seg" id="fJudge"></div>
     <label class="togg"><input type="checkbox" id="fNow"> 今すぐ買える</label>
@@ -734,7 +735,7 @@ $('#syncBtn').addEventListener('click',function(){
 });
 
 /* ---------- 記録一覧(銘柄ごとに最新だけ表示。過去は詳細の日付タブ) ---------- */
-var F={judge:'all',now:false,p2:false,q:'',sort:'score'};
+var F={judge:'all',now:false,p2:false,q:'',sort:'score',period:null};   // period: null=今期、'all'=すべて、または期の開始日(例 2026-12-01)
 function judgeOf(r){ var v=String(r['質的評価']||''); return v.indexOf('買い')===0?'買い':(v.indexOf('監視')===0?'監視':(v.indexOf('見送り')===0?'見送り':'その他')); }
 function isNow(r){ return String(r['行動判定']||'').indexOf('買い')===0; }
 function cheapness(r){ var p=Number(r['現在株価']), b=Number(r['購入基準']); return (p>0&&b>0)? p/b : 99; }
@@ -743,9 +744,13 @@ function groups(){
   Object.keys(m).forEach(function(k){ m[k].sort(function(a,b){ return String(b['評価日']).localeCompare(String(a['評価日'])); }); });
   return m;
 }
-function isPass2(k,grp){
+function periodOf(r){ return E.roundStart(String(r['評価日']).slice(0,10)); }
+function periodLabel(st){ var y=Number(st.slice(0,4)); return st.slice(5)==='12-01' ? y+'年12月〜'+(y+1)+'年5月' : y+'年6月〜11月'; }
+function upTo(grp,r){ var d=String(r['評価日']); return grp.filter(function(x){ return String(x['評価日'])<=d; }); }   // その評価の時点までの履歴(新しい順)
+function periodPick(code){ return groups()[code].filter(function(x){ return periodOf(x)===F.period; })[0]||null; }
+function isPass2(k,grp,noQ){
   var p2=grp.length>1&&String(grp[0]['行動判定']).indexOf('見送り')===0&&String(grp[1]['行動判定']).indexOf('見送り')===0;
-  if(!p2&&Q){ Q.list.forEach(function(x){ if(x.c===k&&x.ruleRest) p2=true; }); }
+  if(!p2&&Q&&!noQ){ Q.list.forEach(function(x){ if(x.c===k&&x.ruleRest) p2=true; }); }
   return p2;
 }
 function dlabel(r,grp){
@@ -754,7 +759,17 @@ function dlabel(r,grp){
   return yymm+(dup?'-'+d.slice(8,10):'');
 }
 function renderList(){
-  var g=groups(), recs=Object.keys(g).map(function(k){return g[k][0];});
+  var g=groups(), cur=E.roundStart(today());
+  // 期のタブ(記録がある期と今期)。既定は今期、今期に記録がなければ「すべて」
+  var ps={}; ps[cur]=0; db.records.forEach(function(r){ var st=periodOf(r); ps[st]=(ps[st]||0)+1; });
+  var plist=Object.keys(ps).sort().reverse();
+  if(F.period===null) F.period=ps[cur]>0?cur:'all';
+  if(F.period!=='all' && !ps[F.period]) F.period='all';
+  var pseg=$('#fPeriod');
+  pseg.innerHTML='<button data-p="all" aria-pressed="'+(F.period==='all')+'">すべて</button>'+plist.map(function(st){ return '<button data-p="'+st+'" aria-pressed="'+(F.period===st)+'">'+esc(periodLabel(st))+(st===cur?'(今期)':'')+'<span class="n">'+ps[st]+'</span></button>'; }).join('');
+  $$('button',pseg).forEach(function(b){ b.addEventListener('click',function(){ F.period=b.dataset.p; renderList(); }); });
+  // 各銘柄について、選んだ期の中で最新の評価を表示する
+  var recs=[]; Object.keys(g).forEach(function(k){ var r=F.period==='all'?g[k][0]:g[k].filter(function(x){ return periodOf(x)===F.period; })[0]; if(r) recs.push(r); });
   var cnt={all:recs.length,'買い':0,'監視':0,'見送り':0,'その他':0};
   recs.forEach(function(r){ cnt[judgeOf(r)]++; });
   var seg=$('#fJudge'), defs=[['all','すべて',''],['買い','買い','buy'],['監視','監視','watch'],['見送り','見送り','pass']];
@@ -765,7 +780,7 @@ function renderList(){
   var rows=recs.filter(function(r){
     if(F.judge!=='all' && judgeOf(r)!==F.judge) return false;
     if(F.now && !isNow(r)) return false;
-    if(F.p2 && !isPass2(String(r['銘柄コード']),g[String(r['銘柄コード'])])) return false;
+    if(F.p2 && !isPass2(String(r['銘柄コード']),upTo(g[String(r['銘柄コード'])],r),r!==g[String(r['銘柄コード'])][0])) return false;
     if(q && (String(r['銘柄コード'])+' '+String(r['銘柄名'])).toLowerCase().indexOf(q)<0) return false;
     return true;
   });
@@ -778,7 +793,7 @@ function renderList(){
   });
   var L=$('#list');
   L.innerHTML=rows.map(function(r){
-    var k=String(r['銘柄コード']), grp=g[k];
+    var k=String(r['銘柄コード']), grp=upTo(g[k],r);
     var jc=jclass(r['質的評価']), ac=jclass(r['行動判定']);
     var p=Number(r['現在株価']), b=Number(r['購入基準']);
     var gap=(p>0&&b>0)? ((p/b-1)*100):null;
@@ -788,16 +803,16 @@ function renderList(){
       var pv=grp[1], ds=Number(r['最終スコア'])-Number(pv['最終スコア']);
       hist='<div class="px" style="margin-top:4px"><span class="mini" style="background:var(--soft);color:var(--sub)">評価'+grp.length+'回</span><span>前回 '+esc(dlabel(pv,grp))+' '+esc(pv['質的評価'])+' '+esc(pv['最終スコア'])+'点'+(isNaN(ds)?'':' → '+(ds>0?'+':'')+ds)+'</span></div>';
     }
-    var p2=isPass2(k,grp);
+    var p2=isPass2(k,grp,r!==g[k][0]);
     return '<button class="rc" data-code="'+esc(k)+'"><div class="sc num '+jc+'">'+esc(r['最終スコア'])+'</div><div>'+
       '<div class="nm">'+esc(r['銘柄名']||'(名称なし)')+'<small class="num">'+esc(r['銘柄コード'])+' / '+esc(r['業種'])+'</small></div>'+
       '<div class="meta"><span class="mini '+jc+'">'+esc(r['質的評価'])+'</span><span class="mini '+ac+'">'+esc(r['行動判定'])+'</span>'+(p2?'<span class="mini pass2">見送り2回以上</span>':'')+(isPending(r)?'<span class="mini" style="background:var(--watch-bg);color:var(--watch)">未送信</span>':'')+(r['優待']==='あり'?'<span class="mini" style="background:var(--soft);color:var(--sub)">優待あり</span>':'')+'</div>'+
       '<div class="px num"><span>株価 <b>'+fmt(p)+'</b></span><span>基準 <b>'+(b>0?fmt(b):'-')+'</b></span>'+(gapT?'<span>'+gapT+'</span>':'')+'<span>利回り <b>'+(r['配当利回り']===null||r['配当利回り']===''?'-':fmt(r['配当利回り'],2)+'%')+'</b></span></div>'+
       '<div class="px" style="margin-top:2px"><span>評価日 '+esc(String(r['評価日']).slice(0,10))+'</span></div>'+hist+'</div></button>';
   }).join('');
-  $$('.rc',L).forEach(function(c){ c.addEventListener('click',function(){ openDetail(c.dataset.code); }); });
+  $$('.rc',L).forEach(function(c){ c.addEventListener('click',function(){ openDetail(c.dataset.code, F.period==='all'?null:periodPick(c.dataset.code)); }); });
   $('#empty').hidden = rows.length>0;
-  $('#recFoot').textContent = recs.length ? (rows.length+' / '+recs.length+' 銘柄を表示(各銘柄の最新の評価。全'+db.records.length+'件'+(db.updated?'、更新 '+db.updated.slice(0,16).replace('T',' '):'')+')') : '';
+  $('#recFoot').textContent = recs.length ? (rows.length+' / '+recs.length+' 銘柄を表示('+(F.period==='all'?'各銘柄の最新の評価':periodLabel(F.period)+'に評価した銘柄')+'。全'+db.records.length+'件'+(db.updated?'、更新 '+db.updated.slice(0,16).replace('T',' '):'')+')') : '';
 }
 $('#fNow').addEventListener('change',function(){F.now=this.checked;renderList();});
 $('#fP2').addEventListener('change',function(){F.p2=this.checked;renderList();});
@@ -807,9 +822,9 @@ $('#fsort').addEventListener('change',function(){F.sort=this.value;renderList();
 /* ---------- 銘柄の詳細(日付タブ・比較) ---------- */
 var D={code:null,sel:null,cmp:false,a:null,b:null};
 var CMP_SKIP={'銘柄コード':1,'銘柄名':1,'メモ':1,'推移':1,'配当方針根拠':1};
-function openDetail(code){
+function openDetail(code,rec){
   var g=groups()[code]; if(!g) return;
-  D.code=code; D.sel=g[0]; D.cmp=false; D.a=g[1]||null; D.b=g[0];
+  D.code=code; D.sel=(rec&&g.indexOf(rec)>=0)?rec:g[0]; D.cmp=false; D.a=g[1]||null; D.b=g[0];
   renderDetail(); var d=$('#dlg'); if(!d.open) d.showModal();
 }
 function cell(r,c){ var v=r[c]; return v===null||v===undefined||v===''?'-':(c==='評価日'?String(v).slice(0,10):v); }
