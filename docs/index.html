@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1c5a46">
-<meta name="app-version" content="20261226162529">
+<meta name="app-version" content="20261226162805">
 <title>株買付判断</title>
 <style>
 :root{
@@ -1174,7 +1174,7 @@ function renderTargets(){
   var cnt={todo:0,rest:0,done:0}; Q.list.forEach(function(x){ cnt[x.status]++; });
   var F=[['todo','未評価'],['rest','休み'],['done','評価済み'],['all','すべて']];
   $('#tFilter').innerHTML=F.map(function(f){ var n=f[0]==='all'?Q.list.length:cnt[f[0]]; return '<button data-f="'+f[0]+'" aria-pressed="'+(tFilter===f[0])+'">'+f[1]+'<span class="n">'+n+'</span></button>'; }).join('');
-  $('#tNote').innerHTML='<b>'+esc(periodLabel(Q.since))+'(今期)</b>: 評価済み '+cnt.done+' / '+Q.list.length+'件。今期に評価して保存すると、自動で「評価済み」に移ります(スマホは公開後に反映)。休み: 見送りが2回続いた銘柄は、手動で評価し直すか休みを解除するまで評価しません。';
+  $('#tNote').innerHTML='<b>'+esc(periodLabel(Q.since))+'(今期)</b>: 評価済み '+cnt.done+' / '+Q.list.length+'件。今期に評価して保存すると自動で「評価済み」に移ります。記録に残さず済にしたいときは「済にする」(その期だけ有効。PCで押した分はスマホへ公開後に反映)。休み: 見送りが2回続いた銘柄は、手動で評価し直すか休みを解除するまで評価しません。';
   var q=($('#tq').value||'').trim().toLowerCase(), order={todo:0,rest:1,done:2};
   var rows=Q.list.filter(function(x){ return (tFilter==='all'||x.status===tFilter) && (!q || (x.c+' '+x.n).toLowerCase().indexOf(q)>=0); });
   if(tFilter==='todo'){ var pos={}; Q.next.forEach(function(x,i){pos[x.c]=i}); rows.sort(function(a,b){return pos[a.c]-pos[b.c]}); }
@@ -1182,7 +1182,8 @@ function renderTargets(){
   var nm={todo:'未評価',rest:'休み',done:'評価済み'};
   box.innerHTML=rows.map(function(x){
     var act='';
-    if(x.status==='todo') act='<button class="btn ghost sm only-pc" data-a="copy" data-c="'+esc(x.c)+'">コピー</button><button class="btn ghost sm only-pc" data-a="rest" data-c="'+esc(x.c)+'">休みにする</button>';
+    if(x.status==='todo') act='<button class="btn ghost sm only-pc" data-a="copy" data-c="'+esc(x.c)+'">コピー</button><button class="btn ghost sm only-pc" data-a="rest" data-c="'+esc(x.c)+'">休みにする</button><button class="btn ghost sm" data-a="done" data-c="'+esc(x.c)+'">済にする</button>';
+    else if(x.status==='done'&&x.why==='手動で済') act='<button class="btn ghost sm" data-a="undone" data-c="'+esc(x.c)+'">済を取り消す</button>';
     else if(x.status==='rest') act='<button class="btn ghost sm only-pc" data-a="wake" data-c="'+esc(x.c)+'">休みを解除</button>';
     return '<div class="trow"><div class="tc num">'+esc(x.c)+'</div><div class="tn">'+(canWrite?'<a href="#" class="tlink" data-c="'+esc(x.c)+'">'+esc(x.n)+'</a>':esc(x.n))+'<span class="tbadge '+x.status+'">'+nm[x.status]+'</span></div><div class="ta">'+act+'</div>'+
       '<div class="tm">'+esc(x.i||'')+' / '+esc(lastText(x))+(x.why?' / '+esc(x.why):'')+'</div></div>';
@@ -1198,9 +1199,12 @@ $('#tlist').addEventListener('click',function(e){
   var b=e.target.closest('button'); if(!b) return; var c=b.dataset.c, a=b.dataset.a;
   if(a==='copy'){ copyText(c).then(function(ok){ toast(ok?('コード '+c+' をコピーしました'):'コピーできませんでした。コード: '+c); }); return; }
   if(a==='rest') OV[c]='rest';
+  if(a==='done') OV[c]='done@'+Q.since;
+  if(a==='undone') OV[c]='active';
   if(a==='wake'){ if(OV[c]==='rest') delete OV[c]; else OV[c]='active'; }
   try{ localStorage.setItem(OVK,JSON.stringify(OV)); }catch(err){}
-  db.overrides=OV; persist().then(function(m){ toast(m==='file'?'休みの指定を records.json に保存しました(スマホへは記録タブの「スマホに公開」を押す)':'休みの指定をこのブラウザに保存しました'); });
+  var what=(a==='done'?'済の指定':(a==='undone'?'済の取り消し':'休みの指定'));
+  db.overrides=OV; persist().then(function(m){ toast(m==='file'?what+'を records.json に保存しました(スマホへは公開すると反映)':what+'をこのブラウザに保存しました'); });
   refreshQueue(); renderTargets();
 });
 

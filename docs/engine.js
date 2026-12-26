@@ -552,6 +552,7 @@
       var until = last ? addDays(last[0], REST_DAYS) : null;
       var status, why = '';
       if (last && last[0] >= since) status = 'done';
+      else if (ov[c] === 'done@' + since) { status = 'done'; why = '手動で済'; }
       else if (ov[c] === 'active') status = 'todo';
       else if (ov[c] === 'rest') { status = 'rest'; why = '手動で休み'; }
       else if (ruleRest) { status = 'rest'; why = '見送り2回連続(自分で評価し直すまで休み)'; }
