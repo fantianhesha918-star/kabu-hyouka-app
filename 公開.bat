@@ -27,6 +27,8 @@ if exist stamp_version.js (
   where node >nul 2>nul
   if not errorlevel 1 node stamp_version.js
 )
+rem pull first: records may have been published from the app
+git pull --rebase --autostash
 git add docs
 git commit -m "update records"
 git push

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1c5a46">
-<meta name="app-version" content="20261226154807">
+<meta name="app-version" content="20261226161510">
 <title>株買付判断</title>
 <style>
 :root{
@@ -314,6 +314,7 @@ textarea.io{width:100%;min-height:120px;font-size:12px}
       <option value="safety">安全域が高い順</option>
     </select>
     <span class="spacer"></span>
+    <button class="btn primary sm only-pc" id="pubBtn" style="width:auto">スマホに公開</button>
     <button class="btn ghost sm only-pc" id="ioBtn">取り込み・書き出し</button>
     <button class="btn primary only-phone" id="sendBtn" style="width:auto;padding:8px 16px;font-size:14px">PCに送る</button>
   </div>
@@ -340,6 +341,18 @@ textarea.io{width:100%;min-height:120px;font-size:12px}
     <textarea class="io" id="ioText"></textarea></label>
   <div class="btnrow"><button class="btn primary" id="ioImport" style="width:auto;padding:10px 20px">取り込む</button><button class="btn ghost" id="ioClose">閉じる</button></div>
   <p class="hint" id="ioMsg"></p>
+</div></dialog>
+<dialog id="pubDlg"><div class="dlg">
+  <h3 style="margin:0 0 6px">スマホに公開</h3>
+  <p class="sub" style="margin:0 0 10px" id="pubInfo"></p>
+  <div id="pubTokRow">
+    <p class="sub" style="margin:0 0 8px">初回だけ、GitHubのトークンを入れます(このPCのブラウザにだけ保存。スマホには入れません)。トークンは、このリポジトリの「Contents: Read and write」だけを許可したものにしてください。</p>
+    <label class="f">トークン<input type="password" id="pubTok" autocomplete="off" placeholder="github_pat_..."></label>
+  </div>
+  <div class="btnrow"><button class="btn primary" id="pubGo" style="width:auto;padding:10px 20px">公開する</button><button class="btn ghost" id="pubClose">閉じる</button></div>
+  <p class="hint" id="pubMsg"></p>
+  <div class="btnrow" style="margin-top:10px"><button class="btn ghost sm" id="pubForget" style="color:var(--neg)" hidden>保存したトークンを消す</button></div>
+  <p class="hint">公開後、約1分でスマホに反映されます(スマホで再読み込み)。公開前に、公開側の記録が減らないか確認します。</p>
 </div></dialog>
 <dialog id="sendDlg"><div class="dlg">
   <h3 style="margin:0 0 6px">PCに送る</h3>
@@ -644,7 +657,7 @@ function doSave(){
   store(rec).then(function(mode){
     var m=(replaced?'上書き保存しました':'保存しました')+'：'+rec['銘柄コード']+' '+rec['銘柄名'];
     if(mode==='phone') m+='(スマホ内に保存。PCへは記録タブの「PCに送る」から)';
-    else if(mode==='file') m+='(records.jsonを更新。スマホへは「公開」を実行)';
+    else if(mode==='file') m+='(records.jsonを更新。スマホへは記録タブの「スマホに公開」を押す)';
     else m+='(このブラウザ内のみ。右上の保存先を接続するとスマホ用に反映できます)';
     toast(m,5200); renderList(); afterSave(rec); resetForm();
   });
@@ -1007,6 +1020,54 @@ function renderDetail(){
 }
 $('#dlg').addEventListener('click',function(e){ if(e.target===this) this.close(); });
 
+/* ---------- スマホに公開(GitHubへ記録を直接書き込む。PCのみ・トークンはこのブラウザ内だけ) ---------- */
+var GH_REPO='fantianhesha918-star/kabu-hyouka-app', GH_PATH='docs/records.json', GH_TOK='kabu_gh_token_v1';
+function b64enc(str){ return btoa(unescape(encodeURIComponent(str))); }
+function b64dec(b){ return decodeURIComponent(escape(atob(b.replace(/\s/g,'')))); }
+function ghHead(t){ return {'Authorization':'Bearer '+t,'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'}; }
+function pubShow(){
+  var has=!!localStorage.getItem(GH_TOK);
+  $('#pubTokRow').hidden=has; $('#pubForget').hidden=!has;
+  $('#pubInfo').textContent='この端末の記録 '+db.records.length+' 件を、スマホ用の公開データに書き込みます。';
+  $('#pubMsg').textContent=''; $('#pubGo').disabled=false;
+}
+$('#pubBtn').addEventListener('click',function(){ $('#pubTok').value=''; pubShow(); $('#pubDlg').showModal(); });
+$('#pubClose').addEventListener('click',function(){ $('#pubDlg').close(); });
+$('#pubForget').addEventListener('click',function(){ if(!confirm('保存したトークンをこのブラウザから消します。よいですか?')) return; localStorage.removeItem(GH_TOK); pubShow(); $('#pubMsg').textContent='トークンを消しました'; });
+$('#pubGo').addEventListener('click',function(){
+  var msg=function(t){ $('#pubMsg').textContent=t; };
+  var tok=localStorage.getItem(GH_TOK)||$('#pubTok').value.trim();
+  if(!tok){ msg('トークンを入力してください'); return; }
+  if(!db.records.length){ msg('記録がありません'); return; }
+  var url='https://api.github.com/repos/'+GH_REPO+'/contents/'+GH_PATH;
+  $('#pubGo').disabled=true; msg('公開側の記録を確認しています...');
+  fetch(url+'?t='+Date.now(),{headers:ghHead(tok),cache:'no-store'}).then(function(r){
+    if(r.status===401||r.status===403) throw new Error('トークンが使えません(期限切れ・権限不足の可能性)');
+    if(r.status===404) throw new Error('公開先が見つかりません(トークンの対象リポジトリを確認)');
+    if(!r.ok) throw new Error('確認に失敗しました('+r.status+')');
+    return r.json();
+  }).then(function(meta){
+    var remote=null; try{ remote=JSON.parse(b64dec(meta.content)); }catch(e){}
+    if(!remote||!remote.records) throw new Error('公開側の記録を読めませんでした。公開を中止しました');
+    var have={}; db.records.forEach(function(r){ have[keyOf(r)]=1; });
+    var only=remote.records.filter(function(r){ return !have[keyOf(r)]; }).length;
+    if(only){
+      if(!confirm('公開側にだけある記録が '+only+' 件あります。取り込んでから公開しますか?\n(キャンセルすると公開しません)')){ throw new Error('公開を中止しました'); }
+      mergeRecs(remote);
+    }
+    return persist().then(function(){
+      msg('公開しています...');
+      var body={message:'update records (app)',content:b64enc(JSON.stringify({updated:db.updated,records:db.records,overrides:db.overrides||{}},null,1)),sha:meta.sha};
+      return fetch(url,{method:'PUT',headers:Object.assign({'Content-Type':'application/json'},ghHead(tok)),body:JSON.stringify(body)});
+    });
+  }).then(function(r){
+    if(r.status===409||r.status===422) throw new Error('公開側が同時に更新されました。もう一度押してください');
+    if(!r.ok) throw new Error('公開に失敗しました('+r.status+')');
+    localStorage.setItem(GH_TOK,tok); $('#pubTok').value='';
+    renderList(); msg('公開しました('+db.records.length+'件)。約1分後にスマホで再読み込みしてください。'); pubShow(); $('#pubMsg').textContent='公開しました('+db.records.length+'件)。約1分後にスマホで再読み込みしてください。'; toast('スマホに公開しました');
+  }).catch(function(e){ msg(e.message||'公開できませんでした'); $('#pubGo').disabled=false; });
+});
+
 /* ---------- 取り込み・書き出し ---------- */
 function toTSV(list){
   var lines=[COLS.join('\t')];
@@ -1111,7 +1172,7 @@ $('#tlist').addEventListener('click',function(e){
   if(a==='rest') OV[c]='rest';
   if(a==='wake'){ if(OV[c]==='rest') delete OV[c]; else OV[c]='active'; }
   try{ localStorage.setItem(OVK,JSON.stringify(OV)); }catch(err){}
-  db.overrides=OV; persist().then(function(m){ toast(m==='file'?'休みの指定を records.json に保存しました(スマホへは「公開」を実行)':'休みの指定をこのブラウザに保存しました'); });
+  db.overrides=OV; persist().then(function(m){ toast(m==='file'?'休みの指定を records.json に保存しました(スマホへは記録タブの「スマホに公開」を押す)':'休みの指定をこのブラウザに保存しました'); });
   refreshQueue(); renderTargets();
 });
 
