@@ -147,7 +147,7 @@ dialog{max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow:aut
 dialog::backdrop{background:rgba(20,30,25,.5)}
 .dlg{padding:20px}
 .ptog{display:flex;gap:12px;flex-wrap:wrap;font-size:12.5px;font-weight:700;margin:4px 0}.ptog input{margin-right:3px}
-.glg{font-weight:800;margin:14px 0 4px;padding-bottom:3px;border-bottom:2px solid var(--line)}.glt{padding:7px 0;border-bottom:1px solid var(--soft)}.glt b{font-size:14px}
+.glhead{position:sticky;top:0;z-index:2;margin:-20px -20px 0;padding:20px 20px 10px;background:var(--card,#fff);border-bottom:1px solid var(--line)}.glg{font-weight:800;margin:14px 0 4px;padding-bottom:3px;border-bottom:2px solid var(--line)}.glt{padding:7px 0;border-bottom:1px solid var(--soft)}.glt b{font-size:14px}
 .charts{margin-top:14px}.chart{margin:0 0 12px;padding:8px 10px;border:1px solid var(--line);border-radius:10px}.chart .ct{font-weight:700;font-size:13px;margin-bottom:2px}
 .dgrid{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:2px 12px;font-size:13px;margin:12px 0}
 @media(max-width:480px){.dgrid{grid-template-columns:auto 1fr}}
@@ -323,8 +323,8 @@ textarea.io{width:100%;min-height:120px;font-size:12px}
 
 <dialog id="dlg"><div class="dlg" id="dlgBody"></div></dialog>
 <dialog id="glDlg"><div class="dlg">
-  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h3 style="margin:0">用語の意味</h3><button class="btn ghost sm" id="glClose">閉じる</button></div>
-  <input type="search" id="glQ" placeholder="用語で検索(例: PBR)" style="width:100%;margin:10px 0;padding:9px 12px;border:1px solid var(--line);border-radius:10px;font-size:15px">
+  <div class="glhead"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h3 style="margin:0">用語の意味</h3><button class="btn ghost sm" id="glClose">閉じる</button></div>
+  <input type="search" id="glQ" placeholder="用語で検索(例: PBR)" style="width:100%;margin:10px 0 0;padding:9px 12px;border:1px solid var(--line);border-radius:10px;font-size:15px"></div>
   <div id="glList"></div>
 </div></dialog>
 <dialog id="ioDlg"><div class="dlg">
