@@ -109,7 +109,7 @@ details.sec[open]>summary::after{transform:rotate(-135deg)}
 .seg button.pass[aria-pressed="true"]{background:var(--pass);color:#fff}
 .toolbar input[type=search],.toolbar select{padding:8px 12px;border:1px solid var(--line);border-radius:999px;background:#fff;font-size:15px;min-height:38px}
 .toolbar input[type=search]{min-width:120px;flex:1;max-width:260px}
-@media(max-width:600px){header.top{gap:8px;padding-left:12px;padding-right:12px}.tabs{margin-left:0}.tab{padding:7px 10px}.toolbar input[type=search]{max-width:none;flex:1 1 100%}.score{font-size:54px}main{padding:12px}.ir{grid-template-columns:100px 1fr 38px}}
+@media(max-width:600px){header.top{gap:8px;padding-left:12px;padding-right:12px;flex-wrap:wrap}header.top h1{white-space:nowrap;font-size:15px}.tab{white-space:nowrap}#glBtn span{display:none}#glBtn{padding:7px 10px}.tabs{margin-left:0}.tab{padding:7px 10px}.toolbar input[type=search]{max-width:none;flex:1 1 100%}.score{font-size:54px}main{padding:12px}.ir{grid-template-columns:100px 1fr 38px}}
 .togg{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--sub);font-weight:600;cursor:pointer}
 .list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(330px,100%),1fr));gap:12px}
 .list>*,.rc>*{min-width:0}
@@ -180,7 +180,7 @@ textarea.io{width:100%;min-height:120px;font-size:12px}
   </nav>
   <div class="spacer"></div>
   <button class="topsave" id="topSave" disabled title="この評価を記録に保存"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v6h7V3M8 21v-7h8v7"/></svg><span id="topSaveT">保存</span></button>
-  <button class="topsave" id="glBtn" title="用語の意味" style="background:transparent;border:1px solid currentColor"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5M9 8h6M9 12h6"/></svg><span>用語の意味</span></button>
+  <button class="topsave" id="glBtn" title="用語の意味" style="background:transparent;color:var(--accent-ink);border:1px solid var(--accent-ink)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5M9 8h6M9 12h6"/></svg><span>用語の意味</span></button>
   <button class="sync only-pc" id="syncBtn" title="記録の保存先"></button>
 </header>
 
