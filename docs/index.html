@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1c5a46">
-<meta name="app-version" content="20261226145819">
+<meta name="app-version" content="20261226151508">
 <title>株買付判断</title>
 <style>
 :root{
@@ -436,7 +436,7 @@ $('#paste').addEventListener('input',function(){ setTimeout(carryOver,0);
   // 1) 指標一覧(見出しの文字で読むので、位置に依存しない)
   PARSED.forEach(function(p){
     var v=r.found[p[0]];
-    if(v!==null && v!==undefined){ n++; setField(p[0],String(v)); chips.push('<span class="chip ok">'+esc(p[1])+' '+esc(r.raw[p[0]])+'</span>'); }
+    if(v!==null && v!==undefined){ n++; setField(p[0],String(v)); chips.push('<span class="chip ok">'+esc(p[0]==='profitYears'&&r.profitBasis?'連続黒字年数(経常利益で代用)':p[1])+' '+esc(r.raw[p[0]])+'</span>'); }
     else if(r.__any){ setField(p[0],''); var fin = p[0]==='roa'; chips.push('<span class="chip '+(fin?'':'miss')+'">'+esc(p[1])+(r.raw[p[0]]!==undefined?'(値なし)':'(見つからず)')+'</span>'); }
   });
   // 2) 見出しのない表(業績・キャッシュフロー)は、検算に通ったものだけ入れる

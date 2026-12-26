@@ -5,7 +5,7 @@
 
   // 業種平均(v5「業種平均」シート): [業種, 自己資本比率, 営業利益率, ROE, 配当性向下限, 配当性向上限, PER, PBR, ROA]
   var IND_ROWS = [
-    ['食料品',45,10,8,30,60,18,1.2,null],['建設業',50,8,10,20,50,15,1.1,null],['銀行業',6,100,7,20,50,11,0.6,0.3],
+    ['食料品',45,10,8,30,60,18,1.2,null],['建設業',50,8,10,20,50,15,1.1,null],['銀行業',4.5,100,7,20,50,11,0.6,0.3],
     ['不動産業',35,20,12,30,70,14,1.3,null],['卸売業',40,5,10,25,60,13,1,null],['小売業',35,4,10,25,60,18,1.4,null],
     ['情報・通信業',55,18,15,20,50,25,2,null],['サービス業',45,12,13,25,60,20,1.8,null],['電気機器',55,8,12,25,60,22,1.8,null],
     ['機械',50,10,12,25,60,18,1.5,null],['化学',55,12,10,30,60,17,1.4,null],['医薬品',65,20,15,30,60,25,2.2,null],
@@ -13,7 +13,7 @@
     ['保険',10,100,8,30,60,10,0.8,0.9],['パルプ・紙',40,5,8,25,60,12,0.9,null],['鉱業',45,20,15,30,60,8,0.9,null],
     ['商社',35,100,13,25,50,10,1.1,1.7],['輸送機器',40,8,11,25,50,11,1,null],['その他金融',20,100,10,30,50,11,1.3,1],
     ['金属製品',45,7,9,25,60,14,1.2,1],['非鉄金属',40,9,11,25,60,13,1.1,1.1],['その他製品',55,10,12,25,60,18,1.6,1.3],
-    ['繊維製品',50,6,8,25,60,12,1,0.9],['精密機器',60,12,14,25,60,22,2,1.6],['メガバンク',13,100,9,40,50,14,1,0.6]
+    ['繊維製品',50,6,8,25,60,12,1,0.9],['精密機器',60,12,14,25,60,22,2,1.6],['メガバンク',4.5,100,9,40,50,14,1,0.6]
   ];
   var IND = {};
   IND_ROWS.forEach(function (r) {
@@ -22,6 +22,8 @@
 
   var ROA_SECTORS = ['銀行業', '保険', '証券', 'メガバンク', 'その他金融'];       // 旧式どおり金融のみROAを採点
   var CF_EXCLUDE = ['銀行業', 'メガバンク', '保険', 'その他金融'];               // B5の対象外
+  var DEBT_EXCLUDE = ['銀行業', 'メガバンク'];                                 // 有利子負債比率の対象外(預金が負債に入るため意味が違う)
+  var KEI_SECTORS = ['銀行業', 'メガバンク', '保険', '証券', 'その他金融'];       // 営業利益が無い金融は、黒字年数を経常利益で数える
   var NO_CHECK_SECTORS = ['銀行業', '保険', '不動産', '商社'];                    // PER×PBRチェックの除外(v5の式のまま)
 
   // Excelの表記ゆれ対策: 全角→半角、記号の除去
@@ -46,7 +48,7 @@
   var LABELS = {
     per: '予想PER（会社予想）', pbr: 'PBR', roe: '実績ROE', roa: '実績ROA', eq: '自己資本比率',
     debt: '有利子負債比率', yield: '予想配当利回り', payout: '配当性向', incYears: '連続増配年数（直近実績）',
-    profitYears: '連続黒字年数（営業利益）', inc10: '10年間の増配回数', dec10: '10年間の減配回数'
+    profitYears: '連続黒字年数（営業利益）', inc10: '10年間の増配回数', dec10: '10年間の減配回数', profitYearsKei: '連続黒字年数（経常利益）'
   };
   // ページ全体をコピーしても、必要な項目だけを拾う。
   //  - 「ラベル<タブ/空白/コロン>値」「ラベル(改行)値」のどちらの並びでも可
@@ -55,7 +57,7 @@
   var ALIASES = {                                // 見出しの表記ゆれ(先に書いたものを優先)
     per: ['予想PER(会社予想)', '予想PER'], pbr: ['PBR'], roe: ['実績ROE'], roa: ['実績ROA'],
     eq: ['自己資本比率'], debt: ['有利子負債比率'], yield: ['予想配当利回り'], payout: ['配当性向'],
-    incYears: ['連続増配年数(直近実績)', '連続増配年数'], profitYears: ['連続黒字年数(営業利益)'],
+    incYears: ['連続増配年数(直近実績)', '連続増配年数'], profitYears: ['連続黒字年数(営業利益)'], profitYearsKei: ['連続黒字年数(経常利益)'],
     inc10: ['10年間の増配回数'], dec10: ['10年間の減配回数']
   };
   var VAL_RE = /^([+\-]?\d[\d,]*(?:\.\d+)?)\s*(期以上|倍|回|期|年|%|円)?/;
@@ -152,7 +154,15 @@
       if (best) return;
       Object.keys(IND).forEach(function (k) { if (hay.indexOf(k) >= 0 && k.length > best.length) best = k; });
     });
+    if (best === '銀行業' && /大手銀行/.test(cand.join('\n'))) best = 'メガバンク';   // 「銀行 >大手銀行」ならメガバンク
     if (best) out.industry = best;
+    // 営業利益が「－」の金融(銀行など)は、経常利益の連続黒字年数で代用する
+    if (best && KEI_SECTORS.indexOf(best) >= 0 && out.found.profitYears == null && out.found.profitYearsKei != null) {
+      out.found.profitYears = out.found.profitYearsKei; out.raw.profitYears = out.raw.profitYearsKei; out.profitBasis = '経常利益';
+      var mi = out.missing.indexOf('profitYears'); if (mi >= 0) out.missing.splice(mi, 1);
+    }
+    out.keiYears = out.found.profitYearsKei; delete out.found.profitYearsKei; delete out.raw.profitYearsKei;
+    out.missing = out.missing.filter(function (m) { return m !== 'profitYearsKei'; });
     return out;
   }
 
@@ -389,9 +399,11 @@
 
     // C11 有利子負債
     var c11 = 0;
-    if (blank(B11)) warn.push('有利子負債比率が取れていません(0点扱い)');
+    var debtEx = DEBT_EXCLUDE.indexOf(i.industry) >= 0;
+    if (debtEx) { /* 銀行は対象外(0点) */ }
+    else if (blank(B11)) warn.push('有利子負債比率が取れていません(0点扱い)');
     else c11 = B11 <= 50 ? 2 : (B11 <= 100 ? 1 : (B11 <= 200 ? 0 : -1));
-    add('debt', '有利子負債比率', B11, c11, 2, -1);
+    if (debtEx) add('debt', '有利子負債比率(銀行は対象外)', B11, 0, 0, 0); else add('debt', '有利子負債比率', B11, c11, 2, -1);
 
     // C12 配当性向
     var c12 = 0;
@@ -409,7 +421,7 @@
     var c14 = 0;
     if (blank(B14)) warn.push('連続黒字年数が取れていません(0点扱い)');
     else c14 = B14 >= 10 ? 5 : (B14 >= 7 ? 3 : (B14 >= 5 ? 1 : (B14 >= 0 ? -1 : 0)));
-    add('profit', '黒字年数(営業利益)', B14, c14, 5, -1);
+    add('profit', KEI_SECTORS.indexOf(i.industry) >= 0 ? '黒字年数(金融は経常利益)' : '黒字年数(営業利益)', B14, c14, 5, -1);
 
     // C15 ROA(金融のみ)
     var c15 = blank(B15) ? 0 : (B15 >= 0.6 ? 2 : (B15 >= 0.4 ? 1 : 0));
