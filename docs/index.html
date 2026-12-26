@@ -182,7 +182,6 @@ textarea.io{width:100%;min-height:120px;font-size:12px}
 <main>
 <!-- ============ 評価 ============ -->
 <section id="view-eval">
-  <div class="nextbar only-pc" id="nextBar" hidden></div>
  <div class="grid">
   <div class="col-in">
     <div class="card">
@@ -869,7 +868,7 @@ function refreshQueue(){
 }
 function lastText(x){ return x.last ? ('前回 '+(x.last[1]==null?'-':x.last[1])+'点・'+(x.last[2]||'-')) : '前回の評価なし'; }
 function renderNext(){
-  var b=$('#nextBar'); if(!b) return;
+  var b=$('#nextBar'); if(!b) return;   // 「次の銘柄」の欄は使わないことにした(要素が無ければ何もしない)
   if(!Q){ b.hidden=true; return; }
   b.hidden=false;
   var nx=Q.next[0];
@@ -880,12 +879,7 @@ function renderNext(){
   var k=$('#nbSkip'); if(k) k.onclick=function(){ SKIPPED.push(nx.c); refreshQueue(); };
   var l=$('#nbList'); if(l) l.onclick=function(){ showView('list'); };
 }
-function afterSave(rec){
-  refreshQueue();
-  if(!Q||!Q.next.length||!canWrite) return;
-  var nx=Q.next[0];
-  copyText(nx.c).then(function(ok){ if(ok) setTimeout(function(){ toast('保存しました。次: '+nx.c+' '+nx.n+'(コードをコピー済み)',5200); },600); });
-}
+function afterSave(rec){ refreshQueue(); }
 function renderTargets(){
   var box=$('#tlist'); if(!Q){ box.innerHTML=''; $('#tNote').textContent='評価リストが読み込めませんでした。'; return; }
   var cnt={todo:0,rest:0,done:0}; Q.list.forEach(function(x){ cnt[x.status]++; });
