@@ -179,7 +179,7 @@
     var act = rows.filter(function (r) { return !r.forecast; }), fc = rows.filter(function (r) { return r.forecast; });
     if (act.length < 1) return out;
     out.found = true;
-    out.series = rows.filter(function (r) { return r.op !== null || r.sales !== null; }).map(function (r) { return { ym: r.ym, fc: r.forecast, sales: r.sales, op: r.op, ni: r.ni, eps: r.eps, bps: r.bps }; });
+    out.series = rows.filter(function (r) { return r.op !== null || r.sales !== null; }).map(function (r) { return { ym: r.ym, fc: r.forecast, sales: r.sales, op: r.op, kei: r.kei, ni: r.ni, eps: r.eps, bps: r.bps }; });
     var a0 = act[act.length - 1], a1 = act.length > 1 ? act[act.length - 2] : null;
     out.bps0 = a0.bps; out.op0 = a0.op; out.period = a0.ym; out.opG0 = a0.opG;
     out.opPrev = a1 ? a1.op : null;
