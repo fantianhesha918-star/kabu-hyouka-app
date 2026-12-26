@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1c5a46">
-<meta name="app-version" content="20261226151508">
+<meta name="app-version" content="20261226151929">
 <title>株買付判断</title>
 <style>
 :root{
@@ -935,7 +935,7 @@ function chartsHtml(r,g){
 function renderDetail(){
   var g=groups()[D.code], d=$('#dlg'); if(!g){ d.close(); return; }
   var latest=g[0];
-  var h='<div style="display:flex;justify-content:space-between;align-items:start;gap:10px"><div><div style="font-size:20px;font-weight:800">'+esc(latest['銘柄名'])+'</div><div class="sub">'+esc(latest['銘柄コード'])+' / '+esc(latest['業種'])+'</div></div>'+
+  var h='<div class="glhead" style="display:flex;justify-content:space-between;align-items:start;gap:10px"><div><div style="font-size:20px;font-weight:800">'+esc(latest['銘柄名'])+'</div><div class="sub">'+esc(latest['銘柄コード'])+' / '+esc(latest['業種'])+'</div></div>'+
     '<button class="btn ghost sm" id="dClose">閉じる</button></div>';
   // 日付タブ
   h+='<div class="dtabs">';
