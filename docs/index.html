@@ -524,7 +524,7 @@ function renderResult(r){
      '<span>今期の予想増配率(予想配当÷実績配当)</span><span class="num">'+(rf.dgNext===null?'-':(rf.dgNext>0?'+':'')+fmt(rf.dgNext,1)+'%')+'</span>'+
      '<span>増配率 年平均(3年/5年/10年)</span><span class="num">'+(rf.dg3===null&&rf.dg5===null&&rf.dg10===null?'-':[rf.dg3,rf.dg5,rf.dg10].map(function(x){return x===null?'-':fmt(x,1)+'%'}).join(' / '))+'</span>'+
      '<span>安全域(理論株価÷株価)</span><span class="num">'+(rf.safety===null?'-':fmt(rf.safety,1)+'倍'+(rf.safety>=3?'  3以上で魅力的':(rf.safety>=2?'  2以上で合格':'')))+'</span></div>';
-  h+='<div class="sub" style="margin-top:4px">動画「えすふぁみ」の見方と増配率。利益が大きく変動する銘柄では理論株価がぶれます。増配率は、配当ページ(「配当詳細を見る」)も貼ると入ります。</div></div>';
+  h+='<div class="sub" style="margin-top:4px">動画「えすふぁみ」の見方と増配率。利益が大きく変動する銘柄では理論株価がぶれます。</div>'+(rf.dg3===null&&rf.dg5===null&&rf.dg10===null?(String(r.verdict).indexOf('買い')===0?'<div class="warn" style="margin-top:8px"><b>買い判定です。</b>配当ページ(「配当詳細を見る」)も貼ると、3年・5年・10年の増配率が入ります。</div>':'<div class="sub">3年・5年・10年の増配率は、買い判定になったら配当ページを貼って確認します。</div>'):'')+'</div>';
   // 内訳
   h+='<div class="bk"><h3><span>旧スコアの内訳(13項目)</span><span>'+r.old+'点</span></h3>';
   r.items.forEach(function(it){
