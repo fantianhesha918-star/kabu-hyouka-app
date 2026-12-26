@@ -118,7 +118,7 @@
     out.incCapped = /以上/.test(out.raw.incYears || '');
 
     // 見出し部分に「銘柄名(1234)」があればコードと名前も拾う
-    var cm = /(?:^|\n)\s*(\d{3}[0-9A-Z])\s+([^\s\t\n]{1,20})/.exec(src) || /([^\s\t\n()（）]{1,20})\s*[（(]\s*(\d{3}[0-9A-Z])\s*[）)]/.exec(src);
+    var cm = /(?:^|\n)\s*(?:編集\s*)?(\d{3}[0-9A-Z])\s+([^\s\t\n]{1,20})/.exec(src) || /([^\s\t\n()（）]{1,20})\s*[（(]\s*(\d{3}[0-9A-Z])\s*[）)]/.exec(src);
     if (cm) {
       if (/^\d{3}[0-9A-Z]$/.test(cm[1])) { out.code = cm[1]; out.name = cm[2]; }
       else { out.name = cm[1]; out.code = cm[2]; }
@@ -164,6 +164,7 @@
       var t = rest.indexOf('\t') >= 0 ? rest.split('\t') : rest.split(/\s+/);
       t = t.map(function (x) { return x.trim(); });
       if (rest.indexOf('\t') < 0) t = t.filter(function (x) { return x !== ''; });
+      if (t.length < 8) return;                                                // 配当ページのサマリー行など、短い行は業績表ではない
       if (!/%$/.test(t[1] || '')) return;                                      // 貸借対照表などの同形式の行を除く(前期比の%がある行だけ)
       if (t.length !== 10 || !/円$/.test(t[8])) {                               // 列数が合わない行は、別の年の値と取り違えないよう「値なし」で記録
         rows.push({ ym: m[1] + m[2], forecast: /予/.test(m[3] || ''), op: null, opG: null, kei: null, keiG: null, eps: null, bps: null }); return;
@@ -179,6 +180,44 @@
     out.bps0 = a0.bps; out.op0 = a0.op; out.period = a0.ym; out.opG0 = a0.opG;
     out.opPrev = a1 ? a1.op : null;
     if (fc.length) { var f = fc[0]; out.opNext = f.op; out.opGNext = f.opG; out.keiNext = f.kei; out.keiGNext = f.keiG; out.eps = f.eps; out.fperiod = f.ym; }
+    return out;
+  }
+
+  // マネックス「配当」ページ: 1株配当推移・成長率・株主還元(配当総額)
+  function parseDividend(text) {
+    var src = nfkc(text), out = { found: false, rows: [], dps0: null, dpsNext: null, period: '', g: {}, mg: {}, divTotal0: null, divTotalPeriod: '', payoutCheck: null };
+    var lines = src.split(/\r?\n/), i, m;
+    var at = -1;
+    for (i = 0; i < lines.length; i++) { if (/^\s*1株配当推移\s*$/.test(lines[i])) { at = i; break; } }
+    if (at < 0) return out;
+    for (i = at + 1; i < lines.length; i++) {
+      m = /^\s*(\d{4})\/(\d{2})\s*(\((?:予想|予)\)|予想|予)?\s+([\d,]+(?:\.\d+)?)\s*円\s*$/.exec(lines[i]);
+      if (!m) { if (/^\s*$/.test(lines[i])) continue; break; }
+      out.rows.push({ y: Number(m[1]), mo: m[2], ym: m[1] + m[2], forecast: !!m[3], dps: parseNum(m[4]) });
+    }
+    var act = out.rows.filter(function (r) { return !r.forecast; }), fc = out.rows.filter(function (r) { return r.forecast; });
+    if (!act.length) return out;
+    out.found = true;
+    var a0 = act[act.length - 1]; out.dps0 = a0.dps; out.period = a0.ym;
+    if (fc.length) out.dpsNext = fc[0].dps;
+    [3, 5, 10].forEach(function (n) {
+      var base = null; act.forEach(function (r) { if (r.y === a0.y - n && r.mo === a0.mo) base = r.dps; });
+      out.g[n] = (base > 0 && a0.dps > 0) ? round((Math.pow(a0.dps / base, 1 / n) - 1) * 100, 2) : null;
+      var gm = new RegExp('成長率\\(' + n + '年\\)\\s+(-?[\\d.]+)%').exec(src);
+      out.mg[n] = gm ? parseNum(gm[1]) : null;
+    });
+    // 株主還元の表: 決算期 当期純利益 配当総額 自己株式取得 総還元 配当性向 総還元性向 期末時価総額 配当利回り 総還元利回り
+    var best = null;
+    lines.forEach(function (l) {
+      var mm = /^\s*(\d{4})\/(\d{2})\s+(.*)$/.exec(l); if (!mm) return;
+      var t = mm[3].trim().split(/\s+/);
+      if (t.length !== 9 || !/%$/.test(t[4]) || !/%$/.test(t[8])) return;
+      var ym = mm[1] + mm[2]; if (!best || ym > best.ym) best = { ym: ym, ni: parseNum(t[0]), div: parseNum(t[1]), pay: parseNum(t[4]) };
+    });
+    if (best) {
+      out.divTotal0 = best.div; out.divTotalPeriod = best.ym;
+      out.payoutCheck = (best.ni > 0 && best.div !== null) ? { calc: round(best.div / best.ni * 100, 1), shown: best.pay } : null;
+    }
     return out;
   }
 
@@ -205,7 +244,7 @@
   // ---- 読み取った数字のつじつま合わせ ----
   // 見出しのない表は「列の位置」で読んでいるので、別の数字と突き合わせて位置が合っているか確かめる。
   //  block: 合わない → 自動入力しない(キー: op, eps, dps, cf0, cf3)   warn: 注意として表示   note: 確かめようがない点
-  function crossCheck(text, p, pf, cf) {
+  function crossCheck(text, p, pf, cf, dv) {
     var src = nfkc(text), res = { block: {}, warn: [], note: [], verified: {} };
     function top(re) { var m = re.exec(src); return m ? parseNum(m[1]) : null; }
     function near(a, b, abs, rel) { return Math.abs(a - b) <= Math.max(abs, Math.abs(b) * (rel || 0)); }
@@ -246,7 +285,7 @@
     if (p.dps !== undefined && p.dps !== null) {
       var yl = (p.found.yield !== null && p.found.yield !== undefined) ? p.found.yield : top(/配当利回り\(予\)\s+([\d.,]+)%/);
       if (yl !== null && p.price > 0) {
-        if (p.dpsFromYield) { res.verified.dps = true; res.note.push('予想1株配当は、予想配当利回り(' + yl + '%)×株価から逆算した' + p.dps + '円です' + (p.dpsAct != null ? '(ページの「年間1株配当」' + p.dpsAct + '円は実績とみて使いませんでした)' : '') + '。会社の予想配当と違う場合は直してください。'); }
+        if (p.dpsFromYield && !(dv && dv.found)) { res.verified.dps = true; res.note.push('予想1株配当は、予想配当利回り(' + yl + '%)×株価から逆算した' + p.dps + '円です' + (p.dpsAct != null ? '(ページの「年間1株配当」' + p.dpsAct + '円は実績とみて使いませんでした)' : '') + '。会社の予想配当と違う場合は直してください。'); }
         else if (!near(p.dps / p.price * 100, yl, 0.12, 0.03)) res.block.dps = '1株配当÷株価(' + (p.dps / p.price * 100).toFixed(2) + '%)が予想配当利回り(' + yl + '%)と合いません。予想1株配当は自動入力しませんでした。';
         else res.verified.dps = true;
       }
@@ -257,6 +296,22 @@
       var pbx = p.price / pf.bps0;
       if (near(pbx, p.found.pbr, 0.03, 0.1)) res.verified.bps = true;
       else res.block.bps = '株価÷BPS(' + pbx.toFixed(2) + '倍)がPBR(' + p.found.pbr + '倍)と合いません。BPSは自動入力しませんでした(参考指標が出ません)。';
+    }
+
+    // (4c) 配当ページ: 1株配当の推移と成長率・配当総額の検算
+    if (dv && dv.found) {
+      var yl2 = (p.found && p.found.yield != null) ? p.found.yield : top(/配当利回り\(予\)\s+([\d.,]+)%/);
+      if (dv.dpsNext != null && yl2 !== null && p.price > 0) {
+        if (near(dv.dpsNext / p.price * 100, yl2, 0.12, 0.03)) res.verified.dps = true;
+        else res.block.dps = '予想1株配当' + dv.dpsNext + '円÷株価(' + (dv.dpsNext / p.price * 100).toFixed(2) + '%)が予想配当利回り(' + yl2 + '%)と合いません。予想1株配当・増配率は自動入力しませんでした。';
+      }
+      var bad = [];
+      [3, 5, 10].forEach(function (n) { if (dv.g[n] !== null && dv.mg[n] !== null && Math.abs(dv.g[n] - dv.mg[n]) > 0.06) bad.push(n + '年(計算' + dv.g[n] + '%・表示' + dv.mg[n] + '%)'); });
+      if (bad.length) res.block.dgr = '1株配当の推移から計算した増配率が、ページの成長率と合いません: ' + bad.join('、') + '。増配率は自動入力しませんでした。';
+      else if (dv.g[3] !== null && dv.mg[3] !== null) res.verified.dgr = true;
+      else res.note.push('増配率は1株配当の推移から計算した値です(ページの成長率と照合できませんでした)。');
+      if (dv.payoutCheck && Math.abs(dv.payoutCheck.calc - dv.payoutCheck.shown) > 0.15) res.block.divTotal = '配当総額÷当期純利益(' + dv.payoutCheck.calc + '%)が表の配当性向(' + dv.payoutCheck.shown + '%)と合いません。配当総額は自動入力しませんでした。';
+      else if (dv.payoutCheck) res.verified.divTotal = true;
     }
 
     // (5) 営業CF: 営業CF + 投資CF = フリーCF が成り立つか
@@ -446,7 +501,9 @@
   // 参考指標(点数には入れない): ミックス係数=PER×PBR(5以下が魅力的)、簡易理論株価=BPS+予想EPS×10、安全域=理論株価÷株価(2以上で合格・3以上が魅力的)
   function refIndicators(i) {
     var per = parseNum(i.per), pbr = parseNum(i.pbr), eps = parseNum(i.eps), bps = parseNum(i.bps), px = parseNum(i.price);
-    var o = { mix: null, theory: null, safety: null };
+    var o = { mix: null, theory: null, safety: null, dgNext: null, dg3: parseNum(i.dg3), dg5: parseNum(i.dg5), dg10: parseNum(i.dg10) };
+    var dps = parseNum(i.dps), dps0 = parseNum(i.dps0);
+    if (dps > 0 && dps0 > 0) o.dgNext = round((dps / dps0 - 1) * 100, 1);
     if (per > 0 && pbr > 0) o.mix = round(per * pbr, 1);
     if (bps > 0 && eps !== null && eps > 0) { o.theory = Math.round(bps + eps * 10); if (px > 0) o.safety = round(o.theory / px, 1); }
     return o;
@@ -492,7 +549,7 @@
     return { list: list, next: todo, since: since };
   }
 
-  var api = { buildQueue: buildQueue, roundStart: roundStart, refIndicators: refIndicators, IND: IND, IND_ROWS: IND_ROWS, parsePaste: parsePaste, parsePerformance: parsePerformance, parseCF: parseCF, crossCheck: crossCheck, evaluate: evaluate, parseNum: parseNum, round: round, LABELS: LABELS, ROA_SECTORS: ROA_SECTORS };
+  var api = { parseDividend: parseDividend, buildQueue: buildQueue, roundStart: roundStart, refIndicators: refIndicators, IND: IND, IND_ROWS: IND_ROWS, parsePaste: parsePaste, parsePerformance: parsePerformance, parseCF: parseCF, crossCheck: crossCheck, evaluate: evaluate, parseNum: parseNum, round: round, LABELS: LABELS, ROA_SECTORS: ROA_SECTORS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.KabuEngine = api;
 })(typeof window !== 'undefined' ? window : this);

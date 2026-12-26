@@ -227,6 +227,10 @@ textarea.io{width:100%;min-height:120px;font-size:12px}
         <summary>参考指標用(点数には入りません)<span class="tag">直近の実績BPS</span></summary>
         <div class="row">
           <label class="f">直近の実績BPS<span class="unit">円</span><input data-k="bps" inputmode="decimal"></label>
+          <label class="f">直近期の実績1株配当<span class="unit">円</span><input data-k="dps0" inputmode="decimal"></label>
+          <label class="f">増配率 3年(年平均)<span class="unit">%</span><input data-k="dg3" inputmode="decimal"></label>
+          <label class="f">増配率 5年(年平均)<span class="unit">%</span><input data-k="dg5" inputmode="decimal"></label>
+          <label class="f">増配率 10年(年平均)<span class="unit">%</span><input data-k="dg10" inputmode="decimal"></label>
         </div>
       </details>
       <details class="sec" open>
@@ -341,7 +345,7 @@ textarea.io{width:100%;min-height:120px;font-size:12px}
 var E = window.KabuEngine;
 var $ = function(s,r){return (r||document).querySelector(s)};
 var $$ = function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))};
-var COLS = ['評価日','銘柄コード','銘柄名','業種','質的評価','行動判定','現在株価','購入基準','旧スコア','追加調整','最終スコア','配当利回り','配当性向','連続増配','10年増配','10年減配','メモ','割安度','自己資本','有利子','ROE','ROA','黒字年数','優待','優待の内容','予想配当性向','営業利益前期比','ミックス係数','簡易理論株価','安全域'];
+var COLS = ['評価日','銘柄コード','銘柄名','業種','質的評価','行動判定','現在株価','購入基準','旧スコア','追加調整','最終スコア','配当利回り','配当性向','連続増配','10年増配','10年減配','メモ','割安度','自己資本','有利子','ROE','ROA','黒字年数','優待','優待の内容','予想配当性向','営業利益前期比','ミックス係数','簡易理論株価','安全域','実績1株配当','予想増配率','増配率3年','増配率5年','増配率10年'];
 var LS = 'kabu_records_v1';
 var canWrite = ('showDirectoryPicker' in window);
 var dirHandle = null, dirOK = false;
@@ -392,17 +396,17 @@ function setField(k,v){ S[k]=v; var el=$('[data-k="'+k+'"]'); if(el) el.value=v;
 
 $('#paste').addEventListener('input',function(){
   var txt=this.value;
-  var r=E.parsePaste(txt), pf=E.parsePerformance(txt), cf=E.parseCF(txt), ck=E.crossCheck(txt,r,pf,cf);
+  var r=E.parsePaste(txt), pf=E.parsePerformance(txt), cf=E.parseCF(txt), dv=E.parseDividend(txt), ck=E.crossCheck(txt,r,pf,cf,dv);
   var chips=[], n=0, np=0, nc=0, warns=[];
-  r.__any=PARSED.some(function(p){return r.found[p[0]]!==null&&r.found[p[0]]!==undefined;});
+  r.__any=['per','pbr','roe','eq','debt','payout','profitYears','inc10','dec10'].some(function(k){return r.found[k]!==null&&r.found[k]!==undefined;});   // 指標一覧が貼られているか(配当ページだけでは一覧の項目を消さない)
   // 別の銘柄を貼ったら、前の銘柄の入力(手入力分を含む)を先に空にする
   var newStock = !!(r.code && S.code && String(r.code)!==String(S.code));
-  if(newStock){ ['code','name','industry','price','b3base','b3cond','b3note','yutai','yutaiNote','memo','incOverride','divTotal','dps','eps','bps','op0','opPrev','opNext','cf0','cf3'].forEach(function(k){ setField(k,''); }); S._divEst=false; }
+  if(newStock){ ['code','name','industry','price','b3base','b3cond','b3note','yutai','yutaiNote','memo','incOverride','divTotal','dps','dps0','dg3','dg5','dg10','eps','bps','op0','opPrev','opNext','cf0','cf3'].forEach(function(k){ setField(k,''); }); S._divEst=false; }
   // 1) 指標一覧(見出しの文字で読むので、位置に依存しない)
   PARSED.forEach(function(p){
     var v=r.found[p[0]];
     if(v!==null && v!==undefined){ n++; setField(p[0],String(v)); chips.push('<span class="chip ok">'+esc(p[1])+' '+esc(r.raw[p[0]])+'</span>'); }
-    else { if(r.__any) setField(p[0],''); var fin = p[0]==='roa'; chips.push('<span class="chip '+(fin?'':'miss')+'">'+esc(p[1])+(r.raw[p[0]]!==undefined?'(値なし)':'(見つからず)')+'</span>'); }
+    else if(r.__any){ setField(p[0],''); var fin = p[0]==='roa'; chips.push('<span class="chip '+(fin?'':'miss')+'">'+esc(p[1])+(r.raw[p[0]]!==undefined?'(値なし)':'(見つからず)')+'</span>'); }
   });
   // 2) 見出しのない表(業績・キャッシュフロー)は、検算に通ったものだけ入れる
   function put(k,label,v,dg,blocked,counter){
@@ -430,6 +434,17 @@ $('#paste').addEventListener('input',function(){
     if(ck.block.dps){ setField('dps',''); chips.push('<span class="chip miss">予想1株配当(検算が合わず入力せず)</span>'); }
     else { setField('dps',String(r.dps)); chips.push('<span class="chip ok">予想1株配当 '+fmt(r.dps,1)+'</span>'); }
   }
+  if(dv.found){
+    if(ck.block.dps){ setField('dps',''); }
+    else if(dv.dpsNext!=null){ setField('dps',String(dv.dpsNext)); chips.push('<span class="chip ok">予想1株配当 '+fmt(dv.dpsNext,1)+'(配当ページ)</span>'); }
+    setField('dps0',String(dv.dps0)); chips.push('<span class="chip ok">実績1株配当 '+fmt(dv.dps0,1)+'</span>');
+    if(ck.block.dgr){ ['dg3','dg5','dg10'].forEach(function(k){ setField(k,''); }); chips.push('<span class="chip miss">増配率(検算が合わず入力せず)</span>'); }
+    else { [3,5,10].forEach(function(nn){ var g=dv.g[nn]; if(g!==null){ setField('dg'+nn,String(g)); } }); chips.push('<span class="chip ok">増配率 3年'+fmt(dv.g[3],1)+'% / 5年'+fmt(dv.g[5],1)+'% / 10年'+fmt(dv.g[10],1)+'%</span>'); }
+    if(dv.divTotal0!=null){
+      if(ck.block.divTotal){ chips.push('<span class="chip miss">配当総額(検算が合わず入力せず)</span>'); }
+      else { setField('divTotal',String(dv.divTotal0)); S._divEst=false; chips.push('<span class="chip ok">配当金総額 '+fmt(dv.divTotal0)+'('+esc(String(dv.divTotalPeriod).replace(/^(\d{4})(\d{2})$/,'$1/$2'))+'期の実額)</span>'); }
+    }
+  } else if(r.dpsFromYield && r.dpsAct!=null && !S.dps0){ setField('dps0',String(r.dpsAct)); }
   if(!r.industry && r.sectorText && !S.industry) chips.push('<span class="chip miss">業種「'+esc(r.sectorText)+'」は一覧にありません。手で選んでください</span>');
   if(r.industry && !S.industry){ setField('industry',r.industry); chips.push('<span class="chip ok">業種 '+esc(r.industry)+'</span>'); }
   $('#pasteChips').innerHTML=chips.join('');
@@ -442,10 +457,10 @@ $('#paste').addEventListener('input',function(){
   var wb=$('#pasteWarn');
   if(txt.trim()!=='' && (warns.length||okc)){
     wb.hidden=false;
-    wb.innerHTML=(Object.keys(ck.block).length||ck.warn.length?'<b>要確認(数字が合わないものがあります)</b>':'<b>検算</b>')+'<ul>'+warns.map(function(w){return '<li>'+esc(w)+'</li>'}).join('')+'</ul>'+(okc?'<div class="sub" style="margin-top:6px">検算に通った項目: '+Object.keys(ck.verified).map(function(k){return {op:'営業利益の列位置',eps:'予想EPS',dps:'予想1株配当',bps:'実績BPS'}[k]||k;}).join('、')+(cf.found&&cf.sum0?'、営業CF':'')+'</div>':'');
+    wb.innerHTML=(Object.keys(ck.block).length||ck.warn.length?'<b>要確認(数字が合わないものがあります)</b>':'<b>検算</b>')+'<ul>'+warns.map(function(w){return '<li>'+esc(w)+'</li>'}).join('')+'</ul>'+(okc?'<div class="sub" style="margin-top:6px">検算に通った項目: '+Object.keys(ck.verified).map(function(k){return {op:'営業利益の列位置',eps:'予想EPS',dps:'予想1株配当',bps:'実績BPS',dgr:'増配率',divTotal:'配当総額'}[k]||k;}).join('、')+(cf.found&&cf.sum0?'、営業CF':'')+'</div>':'');
   } else { wb.hidden=true; wb.innerHTML=''; }
   $('#pasteHint').textContent = (txt.trim()===''?'まとめて貼るだけでOK。他の項目が混ざっていても、必要な分だけ拾います。数値は直接直せます。':
-    '取り込み: 指標一覧 '+n+'/12'+(pf.found?'、業績 '+np+'/4':'')+(cf.found?'、営業CF '+nc+'/2':'')+(n&&n<12?'。見つからない項目は0点扱いです。':'。'));
+    '取り込み: '+(dv.found&&!r.__any?'配当ページ':'指標一覧 '+n+'/12')+(dv.found&&r.__any?'、配当ページ':'')+(pf.found?'、業績 '+np+'/4':'')+(cf.found?'、営業CF '+nc+'/2':'')+(n&&n<12?'。見つからない項目は0点扱いです。':'。'));
   S._incCapped = r.incCapped;
   recalc();
 });
@@ -505,8 +520,10 @@ function renderResult(r){
   h+='<div class="bk"><h3><span>参考指標(点数には入りません)</span><span></span></h3>';
   h+='<div class="kv"><span>ミックス係数(PER×PBR)</span><span class="num">'+(rf.mix===null?'-':fmt(rf.mix,1)+(rf.mix<=5?'  5以下で魅力的':''))+'</span>'+
      '<span>簡易理論株価(BPS+予想EPS×10)</span><span class="num">'+(rf.theory===null?'-':fmt(rf.theory)+' 円')+'</span>'+
+     '<span>今期の予想増配率(予想配当÷実績配当)</span><span class="num">'+(rf.dgNext===null?'-':(rf.dgNext>0?'+':'')+fmt(rf.dgNext,1)+'%')+'</span>'+
+     '<span>増配率 年平均(3年/5年/10年)</span><span class="num">'+(rf.dg3===null&&rf.dg5===null&&rf.dg10===null?'-':[rf.dg3,rf.dg5,rf.dg10].map(function(x){return x===null?'-':fmt(x,1)+'%'}).join(' / '))+'</span>'+
      '<span>安全域(理論株価÷株価)</span><span class="num">'+(rf.safety===null?'-':fmt(rf.safety,1)+'倍'+(rf.safety>=3?'  3以上で魅力的':(rf.safety>=2?'  2以上で合格':'')))+'</span></div>';
-  h+='<div class="sub" style="margin-top:4px">動画「えすふぁみ」の見方。利益が大きく変動する銘柄では理論株価がぶれます。</div></div>';
+  h+='<div class="sub" style="margin-top:4px">動画「えすふぁみ」の見方と増配率。利益が大きく変動する銘柄では理論株価がぶれます。増配率は、配当ページ(「配当詳細を見る」)も貼ると入ります。</div></div>';
   // 内訳
   h+='<div class="bk"><h3><span>旧スコアの内訳(13項目)</span><span>'+r.old+'点</span></h3>';
   r.items.forEach(function(it){
@@ -553,7 +570,8 @@ function buildRecord(){
     '連続増配':v.B13,'10年増配':v.B16,'10年減配':v.B17,'メモ':memo.join(' '),'割安度':r.valuation,'自己資本':v.B10,'有利子':v.B11,
     'ROE':v.B9,'ROA':v.B15,'黒字年数':v.B14,'優待':S.yutai||'','優待の内容':S.yutaiNote||'','予想配当性向':v.pb===null?null:E.round(v.pb,1),
     '営業利益前期比':v.opChg===null?null:E.round(v.opChg,1),
-    'ミックス係数':rf.mix,'簡易理論株価':rf.theory,'安全域':rf.safety
+    'ミックス係数':rf.mix,'簡易理論株価':rf.theory,'安全域':rf.safety,
+    '実績1株配当':(parseFloat(S.dps0)>0?parseFloat(S.dps0):null),'予想増配率':rf.dgNext,'増配率3年':rf.dg3,'増配率5年':rf.dg5,'増配率10年':rf.dg10
   };
 }
 /* ---------- スマホ用: 未送信の記録(スマホ内に保存→PCへ送る) ---------- */
