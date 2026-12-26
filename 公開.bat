@@ -1,6 +1,13 @@
 @echo off
 rem Publish records.json / index.html to GitHub Pages (phone view)
 cd /d "%~dp0"
+rem pull first: records may have been published from the app
+git pull --rebase --autostash
+rem copy the latest records.json (parent folder) into docs for the phone
+if exist "%~dp0..\records.json" (
+  copy /y "%~dp0..\records.json" "%~dp0docs\records.json" >nul
+  echo Copied latest records.json into docs.
+)
 where node >nul 2>nul
 if errorlevel 1 (
   echo [WARN] node not found: skipping the paste-parsing tests.
@@ -27,8 +34,6 @@ if exist stamp_version.js (
   where node >nul 2>nul
   if not errorlevel 1 node stamp_version.js
 )
-rem pull first: records may have been published from the app
-git pull --rebase --autostash
 git add docs
 git commit -m "update records"
 git push
