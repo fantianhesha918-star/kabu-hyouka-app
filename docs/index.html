@@ -24,6 +24,7 @@ header.top h1{font-size:17px;margin:0;font-weight:700;letter-spacing:.04em}
 .tab svg{width:17px;height:17px}
 .tab[aria-selected="true"]{background:rgba(255,255,255,.18);color:#fff}
 .spacer{flex:1}
+.topsave{display:flex;align-items:center;gap:6px;border:0;border-radius:999px;padding:7px 14px;font-weight:700;font-size:14px;background:#fff;color:var(--accent);cursor:pointer;white-space:nowrap}.topsave svg{width:17px;height:17px}.topsave:disabled{opacity:.45;cursor:default}
 .sync{font-size:12px;background:rgba(255,255,255,.14);padding:5px 10px;border-radius:999px;border:0;color:#fff;cursor:pointer;white-space:nowrap}
 .sync.ok{background:rgba(255,255,255,.22)}
 main{max-width:1180px;margin:0 auto;padding:16px}
@@ -174,6 +175,7 @@ textarea.io{width:100%;min-height:120px;font-size:12px}
     <button class="tab" role="tab" id="tab-rec" aria-selected="false" data-view="rec"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>記録</button>
   </nav>
   <div class="spacer"></div>
+  <button class="topsave" id="topSave" disabled title="この評価を記録に保存"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v6h7V3M8 21v-7h8v7"/></svg><span id="topSaveT">保存</span></button>
   <button class="sync only-pc" id="syncBtn" title="記録の保存先"></button>
 </header>
 
@@ -364,6 +366,7 @@ function showView(v){
   $('#view-eval').hidden = v!=='eval'; $('#view-rec').hidden = v!=='rec'; $('#view-list').hidden = v!=='list';
   $('#tab-eval').setAttribute('aria-selected', v==='eval'); $('#tab-rec').setAttribute('aria-selected', v==='rec'); $('#tab-list').setAttribute('aria-selected', v==='list');
   if(v==='rec') renderList();
+  $('#topSave').hidden = v!=='eval';
   if(v==='list'){ refreshQueue(); renderTargets(); }
 }
 $$('.tab').forEach(function(b){ b.addEventListener('click',function(){ showView(b.dataset.view); }); });
@@ -487,9 +490,15 @@ function rawText(it){
   return fmt(it.raw,2).replace(/\.?0+$/,'')+u;
 }
 
+function updateTopSave(ok,r){
+  var b=$('#topSave'); if(!b) return;
+  b.disabled=!ok; $('#topSaveT').textContent = ok&&r ? ('保存 '+r.total+'点') : '保存';
+  b.title = ok ? 'この評価を記録に保存' : '保存には、銘柄コード・業種・現在株価が必要です';
+}
+$('#topSave').addEventListener('click',function(){ if(!this.disabled) saveRecord(); });
 function renderResult(r){
   var el=$('#result');
-  if(!r.ok){ el.innerHTML='<div class="empty" style="padding:30px 0">業種を選ぶと、ここに評価結果が出ます。</div>'; return; }
+  if(!r.ok){ updateTopSave(false,null); el.innerHTML='<div class="empty" style="padding:30px 0">業種を選ぶと、ここに評価結果が出ます。</div>'; return; }
   var vc=jclass(r.verdict), ac=jclass(r.action);
   var min=-10,max=45,pos=function(x){return Math.max(0,Math.min(100,(x-min)/(max-min)*100))};
   var h='';
@@ -548,6 +557,7 @@ function renderResult(r){
   if(!okSave) h+='<p class="hint">保存には、銘柄コード・業種・現在株価が必要です。</p>';
   el.innerHTML=h;
   var sb=$('#saveBtn'); if(sb) sb.addEventListener('click',saveRecord);
+  updateTopSave(okSave,r);
   var nb=$('#newBtn'); if(nb) nb.addEventListener('click',resetForm);
 }
 
