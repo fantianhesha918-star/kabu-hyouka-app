@@ -147,6 +147,7 @@ dialog{max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow:aut
 dialog::backdrop{background:rgba(20,30,25,.5)}
 .dlg{padding:20px}
 .ptog{display:flex;gap:12px;flex-wrap:wrap;font-size:12.5px;font-weight:700;margin:4px 0}.ptog input{margin-right:3px}
+.glg{font-weight:800;margin:14px 0 4px;padding-bottom:3px;border-bottom:2px solid var(--line)}.glt{padding:7px 0;border-bottom:1px solid var(--soft)}.glt b{font-size:14px}
 .charts{margin-top:14px}.chart{margin:0 0 12px;padding:8px 10px;border:1px solid var(--line);border-radius:10px}.chart .ct{font-weight:700;font-size:13px;margin-bottom:2px}
 .dgrid{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:2px 12px;font-size:13px;margin:12px 0}
 @media(max-width:480px){.dgrid{grid-template-columns:auto 1fr}}
@@ -179,6 +180,7 @@ textarea.io{width:100%;min-height:120px;font-size:12px}
   </nav>
   <div class="spacer"></div>
   <button class="topsave" id="topSave" disabled title="この評価を記録に保存"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v6h7V3M8 21v-7h8v7"/></svg><span id="topSaveT">保存</span></button>
+  <button class="topsave" id="glBtn" title="用語の意味" style="background:transparent;border:1px solid currentColor"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5M9 8h6M9 12h6"/></svg><span>用語の意味</span></button>
   <button class="sync only-pc" id="syncBtn" title="記録の保存先"></button>
 </header>
 
@@ -320,6 +322,11 @@ textarea.io{width:100%;min-height:120px;font-size:12px}
 </main>
 
 <dialog id="dlg"><div class="dlg" id="dlgBody"></div></dialog>
+<dialog id="glDlg"><div class="dlg">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h3 style="margin:0">用語の意味</h3><button class="btn ghost sm" id="glClose">閉じる</button></div>
+  <input type="search" id="glQ" placeholder="用語で検索(例: PBR)" style="width:100%;margin:10px 0;padding:9px 12px;border:1px solid var(--line);border-radius:10px;font-size:15px">
+  <div id="glList"></div>
+</div></dialog>
 <dialog id="ioDlg"><div class="dlg">
   <h3 style="margin:0 0 6px">取り込み・書き出し</h3>
   <p class="sub" style="margin:0 0 10px">表のコピー(Excel・スプレッドシートに貼り付け可)や、列順が同じ表の取り込みができます。</p>
@@ -1056,6 +1063,21 @@ $('#tlist').addEventListener('click',function(e){
   db.overrides=OV; persist().then(function(m){ toast(m==='file'?'休みの指定を records.json に保存しました(スマホへは「公開」を実行)':'休みの指定をこのブラウザに保存しました'); });
   refreshQueue(); renderTargets();
 });
+
+/* ---------- 用語の意味 ---------- */
+var GLOSS=[["損益(業績)", [["売上高", "売った金額の合計。"], ["営業利益", "本業の利益。売上高から経費を引いたもの。"], ["経常利益", "営業利益に、利息や配当など本業外の毎年の収支を足し引きしたもの。"], ["当期利益(純利益)", "税金などを引いた最終的な利益。EPS・PER・ROEのもと。"], ["増収・増益", "前の期より売上高が増える(増収)、利益が増える(増益)こと。"], ["予想(予)", "会社の見通し。実績ではない。"], ["EPS(1株利益)", "当期利益÷株数。1株あたりの利益。"], ["BPS(1株純資産)", "純資産÷株数。1株あたりの財産。"]]], ["株価の割安さ", [["PER", "株価÷EPS。低いほど利益に対して割安。"], ["PBR", "株価÷BPS。1倍未満は財産より安い。"], ["ミックス係数", "PER×PBR。小さいほど割安(目安22.5以下)。点数には入らない。"], ["簡易理論株価", "BPS+予想EPS×10。独自の目安。点数には入らない。"], ["安全域", "簡易理論株価÷株価。大きいほど目安より安い。点数には入らない。"], ["購入基準", "アプリが出す、買ってよい株価の目安。"], ["割安度", "購入基準などによる判定(超割安・割安・普通・割高)。"]]], ["財務・効率", [["自己資本比率", "資産のうち返さなくてよいお金の割合。高いほど安定。"], ["有利子負債", "利子を払う借金。"], ["ROE", "株主のお金でどれだけ稼いだか。目安は8〜10%以上。"], ["ROA", "全資産に対する利益の割合。"], ["黒字年数", "黒字が続いた年数。"]]], ["キャッシュフロー", [["営業CF", "本業で増えた現金。"], ["投資CF", "設備・投資への支出。成長中はマイナスが普通。"], ["フリーCF", "営業CF+投資CF。自由に使える現金。"], ["営業CF÷純利益", "利益に現金の裏付けがあるか。1倍を大きく下回ると注意。"]]], ["配当", [["配当利回り", "年間配当÷株価。"], ["1株配当", "1株あたりの配当金。"], ["配当性向", "利益のうち配当に回す割合。"], ["連続増配", "配当を減らさず増やし続けた年数。"], ["増配率", "配当の年平均の伸び。3年・5年・10年と、今期の予想。点数には入らない。"], ["10年増配・10年減配", "直近10年で増やした回数・減らした回数。"]]], ["このアプリの表示", [["買い・監視・見送り", "点数の判定。買い=条件を満たす、監視=様子見、見送り=買わない。"], ["行動判定", "点数に、今の株価と購入基準の関係を加えた判定。"], ["見送り2回以上", "見送りが2回続いた銘柄。評価リストでは休みになる。"], ["休み", "評価リストで評価を休む銘柄。手動でも設定できる。"], ["参考指標", "点数に入らない補助の数字。"]]]];
+function renderGloss(){
+  var q=($('#glQ').value||'').trim().toLowerCase(), h='';
+  GLOSS.forEach(function(g){
+    var it=g[1].filter(function(x){ return !q || (x[0]+' '+x[1]).toLowerCase().indexOf(q)>=0; });
+    if(!it.length) return;
+    h+='<div class="glg">'+esc(g[0])+'</div>'+it.map(function(x){ return '<div class="glt"><b>'+esc(x[0])+'</b><div class="sub">'+esc(x[1])+'</div></div>'; }).join('');
+  });
+  $('#glList').innerHTML=h||'<p class="sub">該当する用語がありません</p>';
+}
+$('#glBtn').addEventListener('click',function(){ $('#glQ').value=''; renderGloss(); $('#glDlg').showModal(); });
+$('#glQ').addEventListener('input',renderGloss);
+$('#glClose').addEventListener('click',function(){ $('#glDlg').close(); });
 
 /* ---------- 起動 ---------- */
 if(!canWrite){ document.body.classList.add('readonly'); }
