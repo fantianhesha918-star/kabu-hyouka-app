@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1c5a46">
-<meta name="app-version" content="20261226153124">
+<meta name="app-version" content="20261226153306">
 <title>株買付判断</title>
 <style>
 :root{
@@ -821,13 +821,14 @@ function barChart(title,pts,unit,note){
   if(pts.length<2) return '';
   var W=320,H=130,pl=6,pr=6,pt=18,pb=22, mx=0, mn=0;
   pts.forEach(function(x){ if(x.v>mx) mx=x.v; if(x.v<mn) mn=x.v; });
+  if(mn<0){ H=144; pb=36; }   // マイナスの棒の数字が、下の日付と重ならないよう余白を取る
   var rng=(mx-mn)||1, bw=(W-pl-pr)/pts.length, y0=pt+(H-pt-pb)*(mx/rng), svg='';
   pts.forEach(function(x,i){
     var h=Math.abs(x.v)/rng*(H-pt-pb), xx=pl+i*bw+bw*0.15, w=bw*0.7, y=x.v>=0?y0-h:y0;
     var col=x.v<0?'#c0504d':(x.fc?'#a9c1ea':'#4a7bd0');
     var lab=unit==='oku'?okuTxt(x.v):fmt(x.v,unit==='yen1'?1:0);
     svg+='<rect x="'+xx.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+w.toFixed(1)+'" height="'+Math.max(h,0.5).toFixed(1)+'" fill="'+col+'" rx="2"/>'+
-      '<text x="'+(xx+w/2).toFixed(1)+'" y="'+(x.v>=0?y-3:y+h+10).toFixed(1)+'" font-size="8.5" text-anchor="middle" fill="currentColor">'+esc(lab)+'</text>'+
+      '<text x="'+(xx+w/2).toFixed(1)+'" y="'+(x.v>=0?y-3:y+h+10).toFixed(1)+'" font-size="'+(lab.length>=7?7.2:8.5)+'" text-anchor="middle" fill="currentColor">'+esc(lab)+'</text>'+
       '<text x="'+(xx+w/2).toFixed(1)+'" y="'+(H-8)+'" font-size="8.5" text-anchor="middle" fill="#888">'+esc(x.l)+(x.fc?'予':'')+'</text>';
   });
   svg+='<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+y0.toFixed(1)+'" y2="'+y0.toFixed(1)+'" stroke="#bbb" stroke-width="0.7"/>';
