@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1c5a46">
-<meta name="app-version" content="20261228125228">
+<meta name="app-version" content="20261228133207">
 <title>株買付判断</title>
 <style>
 :root{
@@ -343,6 +343,7 @@ textarea.io{width:100%;min-height:120px;font-size:12px}
   <div class="btnrow" style="margin-top:0;flex-wrap:wrap">
     <button class="btn ghost sm" id="ioCopy">TSVをコピー</button>
     <button class="btn ghost sm" id="ioJson">records.jsonを書き出し</button>
+    <button class="btn ghost sm" id="ioHist" hidden>変更履歴を書き出し</button>
   </div>
   <label class="f" style="margin-top:14px">TSVを貼り付けて取り込む(1行目が見出しなら自動で飛ばします)
     <textarea class="io" id="ioText"></textarea></label>
@@ -679,11 +680,11 @@ function doSave(){
   if(!replaced) db.records.unshift(rec);
   store(rec).then(function(mode){
     var m=(replaced?'上書き保存しました':'保存しました')+'：'+rec['銘柄コード']+' '+rec['銘柄名'];
-    if(mode==='cloud') m+='(PCとスマホの両方に反映されます)';
+    if(mode==='cloud') m+='(クラウドへ送信中)';
     else if(mode==='phone') m+='(スマホ内に保存。PCへは記録タブの「PCに送る」から)';
     else if(mode==='file') m+='(records.jsonを更新。スマホへは記録タブの「スマホへの公開手順」を見て公開)';
     else m+='(このブラウザ内のみ。右上の保存先を接続するとスマホ用に反映できます)';
-    toast(m,5200); renderList(); afterSave(rec); resetForm();
+    toast(m,5200); renderList(); afterSave(rec); resetForm(); if(mode==='cloud') syncNotice(lastWrite,rec['銘柄コード']+' '+rec['銘柄名']+(replaced?'(上書き)':''));
   });
 }
 
@@ -776,31 +777,48 @@ $('#syncBtn').addEventListener('click',function(){
 
 /* ---------- クラウド(Googleログイン + Firestore)。firebase-config.js が null なら使わない ---------- */
 var CLOUD = !!window.KABU_FIREBASE;
-var known = new Map(), metaKnown = {}, serverSeen = false, migrating = false, bkTimer = null;
+var known = new Map(), serverSeen = false, migrating = false, bkTimer = null, lastWrite = null;
 function idOf(r){ return keyOf(r).replace('|','_').replace(/\//g,'-'); }
 function cloudFail(e){ console.error(e); toast(e&&e.code==='permission-denied'?'このアカウントには権限がありません。クラウドに保存できていません':'クラウドとの通信に失敗しました',6000); }
 // 前回クラウドと一致していた内容との差分だけを書く(他の端末の記録を古い画面で上書きしない)
 function cloudPersist(){
   if(!serverSeen){ toast('クラウドの記録を読み込む前のため、保存できません。通信を確認して、もう一度保存してください',6000); return Promise.reject(new Error('not ready')); }
   var now=new Map(); db.records.forEach(function(r){ now.set(idOf(r),JSON.stringify(r)); });
-  now.forEach(function(j,id){ if(known.get(id)!==j){ known.set(id,j); window.KabuCloud.put(id,j).catch(cloudFail); } });
-  Array.from(known.keys()).forEach(function(id){ if(!now.has(id)){ known.delete(id); window.KabuCloud.del(id).catch(cloudFail); } });
-  var ov=JSON.stringify(db.overrides||{});
-  if(metaKnown.overrides!==ov){ metaKnown.overrides=ov; window.KabuCloud.putMeta('overrides',ov).catch(cloudFail); }
+  var writes=[];
+  function write(id,j,prev){
+    var p=window.KabuCloud.write(id,j,{at:new Date().toISOString(),dev:canWrite?'PC':'スマホ',op:j===null?'削除':(prev===null?'追加':'上書き'),id:id,j:j,prev:prev});
+    p.catch(cloudFail); writes.push(p);
+  }
+  now.forEach(function(j,id){ if(known.get(id)!==j){ var prev=known.has(id)?known.get(id):null; known.set(id,j); write(id,j,prev); } });
+  Array.from(known.keys()).forEach(function(id){ if(!now.has(id)){ var prev=known.get(id); known.delete(id); write(id,null,prev); } });
+  lastWrite=writes.length?Promise.all(writes):null;
   cache(); backupSoon();
   return Promise.resolve('cloud');
 }
+// 保存・削除の直後に、サーバーまで届いたかを知らせる(圏外では届くまで「同期待ち」)
+function syncNotice(p,label){
+  if(!p) return;
+  var done=false;
+  var timer=setTimeout(function(){ if(!done) toast(label+'はこの端末に保存し、同期待ちです。通信できる状態でアプリを開くと送られます',7000); },5000);
+  p.then(function(){ done=true; clearTimeout(timer); toast(label+'をクラウドに反映しました'); },function(){ done=true; clearTimeout(timer); });
+}
+function putOverride(code,value){
+  if(!serverSeen){ toast('クラウドの記録を読み込む前のため、指定を保存できません',6000); return null; }
+  var p=window.KabuCloud.putOverride(code,value); p.catch(cloudFail); return p;
+}
 function cache(){ try{ localStorage.setItem(LS,JSON.stringify(db)); }catch(e){} }
-// 控え: PCで保存先を接続していれば records.json に自動で書く。件数が2件以上減るときは、前の内容を別名で残す
+// 控え: PCで保存先を接続していれば records.json に自動で書く。記録が消える書き換えの前は、前の内容を別名で残す
 function backupSoon(){ clearTimeout(bkTimer); bkTimer=setTimeout(backup,800); }
 function backup(){
   sendTargets();
-  if(!canWrite||!dirHandle||!dirOK||!serverSeen||!db.records.length) return;
+  if(!canWrite||!dirHandle||!dirOK||!serverSeen) return;   // 0件も書く(最後の1件の削除を控えに反映する)
   function write(name,text){ return dirHandle.getFileHandle(name,{create:true}).then(function(fh){ return fh.createWritable(); }).then(function(w){ return w.write(text).then(function(){ return w.close(); }); }); }
   dirHandle.getFileHandle('records.json',{create:true}).then(function(fh){ return fh.getFile(); }).then(function(f){ return f.text(); }).then(function(t){
     var old=null; try{ old=JSON.parse(t); }catch(e){}
-    var keep = old&&old.records&&old.records.length>db.records.length+1;
-    return (keep?write('records_減る前の控え_'+today()+'.json',t):Promise.resolve()).then(function(){ return write('records.json',JSON.stringify(db,null,1)); });
+    var have={}; db.records.forEach(function(r){ have[keyOf(r)]=1; });
+    var keep = old&&old.records ? old.records.some(function(r){ return !have[keyOf(r)]; }) : !!t.trim();   // 壊れて読めない控えも残す
+    var stamp=today()+'_'+new Date().toTimeString().slice(0,8).replace(/:/g,'');
+    return (keep?write('records_減る前の控え_'+stamp+'.json',t):Promise.resolve()).then(function(){ return write('records.json',JSON.stringify(db,null,1)); });
   }).catch(function(e){ dirOK=false; updateSync(); toast('控えを書き出せませんでした('+e.name+': '+e.message+')',12000); });
 }
 function redraw(){ refreshQueue(); renderList(); if(!$('#view-list').hidden) renderTargets(); }
@@ -812,7 +830,9 @@ function onCloudRecords(m,fromCache){
       else {
         if(migrating) return;
         if(!confirm('クラウドにまだ記録がありません。\nこの端末の記録 '+db.records.length+' 件をアップロードしますか?\n(件数がいつもより少ないときはキャンセルしてください)')){ toast('アップロードしませんでした。再読み込みすると、もう一度確認します',6000); migrating=true; return; }
-        migrating=true; serverSeen=true; known=new Map(); cloudPersist(); toast(db.records.length+'件をクラウドに移しました',6000); redraw(); return;
+        migrating=true; serverSeen=true; known=new Map(); cloudPersist();
+        Object.keys(db.overrides||{}).forEach(function(k){ putOverride(k,db.overrides[k]); });
+        toast(db.records.length+'件をクラウドに移しました',6000); redraw(); return;
       }
     }
     serverSeen=true;
@@ -832,7 +852,7 @@ function onCloudRecords(m,fromCache){
 }
 function onCloudMeta(name,j,fromCache){
   if(name==='overrides'){
-    if(j!==null){ metaKnown.overrides=j; try{ OV=JSON.parse(j)||{}; db.overrides=OV; localStorage.setItem(OVK,JSON.stringify(OV)); }catch(e){} redraw(); }
+    if(j!==null){ try{ OV=JSON.parse(j)||{}; db.overrides=OV; localStorage.setItem(OVK,JSON.stringify(OV)); }catch(e){} redraw(); }
   } else {
     if(j!==null){ needTargets=false; try{ TG=JSON.parse(j)||[]; }catch(e){} redraw(); }
     else if(!fromCache && canWrite){ needTargets=true; sendTargets(); }
@@ -851,6 +871,7 @@ function sendTargets(){
 function gate(msg,btn){ $('#gate').hidden=false; $('#gateMsg').textContent=msg; $('#gateBtn').hidden=!btn; }
 function startCloud(){
   gate('読み込んでいます…',false);
+  $('#ioHist').hidden=false;
   $('#pubBtn').hidden=true; $('#sendBtn').hidden=true; $('#sendBtn').classList.remove('only-phone');
   window.addEventListener('kabucloud-failed',function(){ gate('ログインの準備ができませんでした。通信を確認して、再読み込みしてください。',false); });
   function go(){
@@ -1159,7 +1180,7 @@ function renderDetail(){
     }
     h+='<details class="dref"><summary>参考情報(点数には入りません)</summary>'+grid(['ミックス係数','簡易理論株価','安全域','予想増配率','増配率3年','増配率5年','増配率10年','実績1株配当','予想配当性向','営業利益前期比','優待','優待の内容','配当方針点','配当方針条件','配当方針の根拠','個別メモ'])+'</details>';
     h+=chartsHtml(r,g);
-    h+='<div class="btnrow"><button class="btn ghost sm" id="dRe">この銘柄を再評価</button><button class="btn ghost sm only-pc" id="dDel" style="color:var(--neg)">この回の記録を削除</button></div>';
+    h+='<div class="btnrow"><button class="btn ghost sm" id="dRe">この銘柄を再評価</button><button class="btn ghost sm only-pc" id="dDel" style="color:var(--neg)">この回の記録を削除</button></div><p class="hint only-phone">記録の削除は、PCから行います。</p>';
   } else {
     var opt=function(sel){ return g.map(function(r,i){ return '<option value="'+i+'"'+(r===sel?' selected':'')+'>'+esc(dlabel(r,g))+'('+esc(String(r['評価日']).slice(0,10))+')</option>'; }).join(''); };
     var A=D.a||g[1]||g[0], B=D.b||g[0];
@@ -1188,7 +1209,7 @@ function renderDetail(){
   var del=$('#dDel'); if(del) del.onclick=function(){
     var r=D.sel; if(!confirm('「'+r['銘柄名']+'」の'+String(r['評価日']).slice(0,10)+'の記録を削除します。よろしいですか?')) return;
     db.records.splice(db.records.indexOf(r),1);
-    persist(true).then(function(){ refreshQueue(); var g2=groups()[D.code]; renderList(); if(g2){ D.sel=g2[0]; renderDetail(); } else { d.close(); } toast('削除しました'); });
+    persist(true).then(function(){ refreshQueue(); var g2=groups()[D.code]; renderList(); if(g2){ D.sel=g2[0]; renderDetail(); } else { d.close(); } toast('削除しました'); if(CLOUD) syncNotice(lastWrite,'削除'); });
   };
 }
 $('#dlg').addEventListener('click',function(e){ if(e.target===this) this.close(); });
@@ -1268,6 +1289,18 @@ $('#ioClose').addEventListener('click',function(){ $('#ioDlg').close(); });
 $('#ioCopy').addEventListener('click',function(){ navigator.clipboard.writeText(toTSV()).then(function(){ $('#ioMsg').textContent='コピーしました('+db.records.length+'件)'; }); });
 $('#ioJson').addEventListener('click',function(){
   var blob=new Blob([JSON.stringify(db,null,1)],{type:'application/json'}); var a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='records.json'; a.click();
+});
+$('#ioHist').addEventListener('click',function(){
+  if(!serverSeen) return;
+  $('#ioMsg').textContent='変更履歴を読み込んでいます…';
+  var offline=new Promise(function(res,rej){ setTimeout(rej,15000); });
+  Promise.race([window.KabuCloud.history(),offline]).then(function(list){
+    function obj(j){ try{ return j===null?null:JSON.parse(j); }catch(e){ return j; } }
+    list.sort(function(a,b){ return String(a.at).localeCompare(String(b.at)); });
+    var out=list.map(function(x){ return {'日時':new Date(x.at).toLocaleString('ja-JP'),'端末':x.dev,'操作':x.op,'記録':x.id,'変更後':obj(x.j),'変更前':obj(x.prev)}; });
+    var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(out,null,1)],{type:'application/json'})); a.download='変更履歴_'+today()+'.json'; a.click();
+    $('#ioMsg').textContent='変更履歴を書き出しました('+out.length+'件)';
+  }).catch(function(){ $('#ioMsg').textContent='変更履歴を読み込めませんでした。通信を確認して、もう一度押してください'; });
 });
 $('#ioImport').addEventListener('click',function(){
   var lines=$('#ioText').value.split(/\r?\n/).filter(function(l){return l.trim()}), n=0, skipped=0;
@@ -1349,7 +1382,9 @@ $('#tlist').addEventListener('click',function(e){
   if(a==='wake'){ if(OV[c]==='rest') delete OV[c]; else OV[c]='active'; }
   try{ localStorage.setItem(OVK,JSON.stringify(OV)); }catch(err){}
   var what=(a==='done'?'済の指定':(a==='undone'?'済の取り消し':'休みの指定'));
-  db.overrides=OV; persist().then(function(m){ toast(m==='cloud'?what+'を保存しました':m==='file'?what+'を records.json に保存しました(スマホへは公開すると反映)':what+'をこのブラウザに保存しました'); });
+  db.overrides=OV;
+  if(CLOUD){ var p=putOverride(c,OV[c]||''); if(p){ cache(); backupSoon(); syncNotice(p,what); } }
+  else persist().then(function(m){ toast(m==='file'?what+'を records.json に保存しました(スマホへは公開すると反映)':what+'をこのブラウザに保存しました'); });
   refreshQueue(); renderTargets();
 });
 
