@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1c5a46">
-<meta name="app-version" content="20261228134638">
+<meta name="app-version" content="20261228135245">
 <title>株買付判断</title>
 <style>
 :root{
@@ -993,6 +993,14 @@ function openDetail(code,rec){
   D.code=code; D.sel=(rec&&g.indexOf(rec)>=0)?rec:g[0]; D.cmp=false; D.a=g[1]||null; D.b=g[0];
   renderDetail(); var d=$('#dlg'); if(!d.open) d.showModal();
 }
+function pct(r,c){ var v=cell(r,c); return v==='-'?v:v+'%'; }
+// 1株配当(予想): 配当ページの取り込みがあればその値。無ければ 予想利回り×株価 で逆算して「約」を付ける
+function dpsText(r){
+  try{ var f=JSON.parse(r['推移']).div.filter(function(x){ return x[1]; })[0]; if(f) return fmt(f[2],2).replace(/\.00$/,'')+'円'; }catch(e){}
+  var y=Number(r['配当利回り']), p=Number(r['現在株価']);
+  if(cell(r,'配当利回り')==='-'||!(p>0)||isNaN(y)) return '-';
+  return '約'+(Math.round(y*p/100*10)/10).toLocaleString('ja-JP')+'円';
+}
 function cell(r,c){ var v=r[c]; return v===null||v===undefined||v===''?'-':(c==='評価日'?String(v).slice(0,10):v); }
 /* ---------- 詳細画面のグラフ(手描きSVG) ---------- */
 function yl(ym){ return String(ym).slice(2,4)+'/'+String(ym).slice(4,6); }
@@ -1168,9 +1176,8 @@ function renderDetail(){
     var r=D.sel;
     var bd=breakdownHtml(r);
     var grid=function(cols){ return '<div class="dgrid">'+cols.map(function(c){ return '<div>'+lab(c)+'</div><div class="num">'+esc(cell(r,c))+'</div>'; }).join('')+'</div>'; };
-    var px=Number(r['現在株価']), bb=Number(r['購入基準']);
     h+='<div style="display:flex;align-items:center;gap:10px"><span class="vbadge '+jclass(r['質的評価'])+'" style="font-size:18px">'+esc(r['質的評価'])+' '+esc(r['最終スコア'])+'</span><span class="sub">'+(r===latest?'最新の評価':'過去の評価')+' / '+esc(String(r['評価日']).slice(0,10))+'</span></div>';
-    h+='<div class="dsum"><div><small>行動判定</small><b>'+esc(actLabel(r)||'-')+'</b></div><div><small>現在株価</small><b>'+esc(cell(r,'現在株価'))+'</b></div><div><small>購入基準</small><b>'+esc(cell(r,'購入基準'))+'</b></div><div><small>株価÷基準</small><b>'+((px>0&&bb>0)?fmt(px/bb,2)+'倍':'-')+'</b></div><div><small>割安度</small><b>'+esc(cell(r,'割安度'))+'</b></div></div>';
+    h+='<div class="dsum"><div><small>行動判定</small><b>'+esc(actLabel(r)||'-')+'</b></div><div><small>現在株価</small><b>'+esc(cell(r,'現在株価'))+'</b></div><div><small>購入基準</small><b>'+esc(cell(r,'購入基準'))+'</b></div><div><small>割安度</small><b>'+esc(cell(r,'割安度'))+'</b></div><div><small>配当利回り</small><b>'+esc(pct(r,'配当利回り'))+'</b></div><div><small>1株配当(予想)</small><b>'+esc(dpsText(r))+'</b></div><div><small>自己資本比率</small><b>'+esc(pct(r,'自己資本'))+'</b></div></div>';
     h+=(r['メモ']?'<div class="memo">'+esc(r['メモ'])+'</div>':'');
     h+=momentumHtml(r);
     if(bd){
