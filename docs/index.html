@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1c5a46">
-<meta name="app-version" content="20261228140615">
+<meta name="app-version" content="20261228140849">
 <title>株買付判断</title>
 <style>
 :root{
@@ -124,6 +124,7 @@ main{overflow-x:hidden}
 .rc .nm{font-weight:700;font-size:16px;display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}
 .rc .nm small{color:var(--sub);font-weight:500;font-size:12px}
 .rc .meta{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.dsec{font-weight:800;font-size:14px;color:var(--accent);margin:18px 0 0;padding-bottom:4px;border-bottom:2px solid var(--soft)}.dsec+.dsum{margin-top:8px}
 .dsum>div.buy{background:var(--buy-bg);color:var(--buy)}.dsum>div.watch{background:var(--watch-bg);color:var(--watch)}.dsum>div.pass{background:var(--pass-bg);color:var(--pass)}.dsum>div.buy small,.dsum>div.watch small,.dsum>div.pass small{color:inherit}
 .mini.pass2{background:#3b3b3b;color:#fff}
 .mini{font-size:12px;padding:2px 9px;border-radius:999px;font-weight:700}
@@ -1263,9 +1264,28 @@ function renderDetail(){
     var grid=function(cols){ return '<div class="dgrid">'+cols.map(function(c){ return '<div>'+lab(c)+'</div><div class="num">'+esc(cell(r,c))+'</div>'; }).join('')+'</div>'; };
     h+='<div style="display:flex;align-items:center;gap:10px"><span class="vbadge '+jclass(r['質的評価'])+'" style="font-size:18px">'+esc(r['質的評価'])+' '+esc(r['最終スコア'])+'</span><span class="sub">'+(r===latest?'最新の評価':'過去の評価')+' / '+esc(String(r['評価日']).slice(0,10))+'</span></div>';
     h+=epsAlert(r);
-    h+='<div class="dsum"><div class="'+jclass(r['行動判定'])+'"><small>行動判定</small><b>'+esc(actLabel(r)||'-')+'</b></div><div><small>現在株価</small><b>'+esc(cell(r,'現在株価'))+'</b></div><div><small>購入基準</small><b>'+esc(cell(r,'購入基準'))+'</b></div><div><small>割安度</small><b>'+esc(cell(r,'割安度'))+'</b></div><div><small>'+profitName(r)+'(3年の年平均)</small><b>'+trendHtml(trendDir(r)[0])+'</b></div><div><small>'+profitName(r)+'(今期予想)</small><b>'+trendHtml(trendDir(r)[1])+'</b></div><div><small>配当利回り</small><b>'+esc(pct(r,'配当利回り'))+'</b></div><div><small>1株配当(予想)</small><b>'+esc(dpsText(r))+'</b></div><div><small>配当性向</small><b>'+payoutHtml(r)+'</b></div><div><small>営業CF(直近)</small><b>'+cfHtml(r)+'</b></div><div><small>自己資本比率</small><b>'+esc(pct(r,'自己資本'))+'</b></div><div><small>今期の配当(予想)</small><b'+(/^(減配|無配)/.test(dvState(r))?' style="color:var(--neg)"':'')+'>'+esc(dvState(r))+'</b></div><div style="grid-column:span 2"><small>増配率(年平均) 3年 / 5年 / 10年</small><b>'+esc(['増配率3年','増配率5年','増配率10年'].map(function(c){ return dgText(r,c); }).join(' / '))+'</b></div></div>';
+    // 関連する項目をまとめて表示する: 判定と株価 → 配当 → 業績・財務
+    var box=function(label,value,attr){ return '<div'+(attr||'')+'><small>'+label+'</small><b>'+value+'</b></div>'; };
+    var sec=function(title,boxes){ return '<div class="dsec">'+title+'</div><div class="dsum">'+boxes.join('')+'</div>'; };
+    var dv=dvState(r), td=trendDir(r);
+    h+=sec('判定と株価',[
+      box('行動判定',esc(actLabel(r)||'-'),' class="'+jclass(r['行動判定'])+'"'),
+      box('割安度',esc(cell(r,'割安度'))),
+      box('現在株価',esc(cell(r,'現在株価'))),
+      box('購入基準',esc(cell(r,'購入基準')))]);
     h+=(r['メモ']?'<div class="memo">'+esc(r['メモ'])+'</div>':'');
+    h+=sec('配当',[
+      box('配当利回り',esc(pct(r,'配当利回り'))),
+      box('1株配当(予想)',esc(dpsText(r))),
+      box('今期の配当(予想)',/^(減配|無配)/.test(dv)?'<span style="color:var(--neg)">'+esc(dv)+'</span>':esc(dv)),
+      box('配当性向',payoutHtml(r)),
+      box('増配率(年平均) 3年 / 5年 / 10年',esc(['増配率3年','増配率5年','増配率10年'].map(function(c){ return dgText(r,c); }).join(' / ')),' style="grid-column:1/-1"')]);
     h+=divYearsHtml(r);
+    h+=sec('業績・財務',[
+      box(profitName(r)+'(3年の年平均)',trendHtml(td[0])),
+      box(profitName(r)+'(今期予想)',trendHtml(td[1])),
+      box('営業CF(直近)',cfHtml(r)),
+      box('自己資本比率',esc(pct(r,'自己資本')))]);
     h+=momentumHtml(r);
     if(bd){
       h+='<div style="font-size:13px;color:var(--sub);margin-top:12px">点数の内訳(旧スコア '+esc(cell(r,'旧スコア'))+' + 追加調整 '+esc(cell(r,'追加調整'))+' = '+esc(cell(r,'最終スコア'))+')</div>'+bd;
