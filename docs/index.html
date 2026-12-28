@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1c5a46">
-<meta name="app-version" content="20261228135557">
+<meta name="app-version" content="20261228140054">
 <title>株買付判断</title>
 <style>
 :root{
@@ -1001,6 +1001,34 @@ function dvState(r){
   var v=cell(r,'予想増配率'), n=Number(v); if(v==='-'||isNaN(n)) return '-';
   return n>0?'増配 '+dgText(r,'予想増配率'):(n<0?'減配 '+dgText(r,'予想増配率'):'据え置き');
 }
+// 業績の向き: 営業利益(無ければ経常利益)。[これまで3年, 今期の会社予想] を返す。d: 1=上向き 0=横ばい -1=下向き、g: 3年は年平均%・予想は前期比%(赤字をはさむと null)。判断できないときは null
+function trendDir(r){
+  var P=null; try{ P=JSON.parse(r['推移']).perf; }catch(e){}
+  var A=(P||[]).filter(function(x){ return !x[1]; });
+  if(!A.length) return [null,null];
+  var has=function(v){ return v!==null&&v!==undefined; };
+  var L=A[A.length-1], F=P.filter(function(x){ return x[1]; })[0], k=has(L[3])?3:7;
+  var B=A.filter(function(x){ return String(x[0])===String(Number(L[0])-300); })[0];
+  function dir(a,b,years,limit){
+    if(!has(a)||!has(b)) return null;
+    if(a<=0||b<=0) return {d:b>a?1:(b<a?-1:0), g:null};      // 赤字をはさむと率が出せないので、増減だけで見る
+    var g=(Math.pow(b/a,1/years)-1)*100;
+    return {d:g>=limit?1:(g<=-limit?-1:0), g:g};
+  }
+  return [B?dir(B[k],L[k],3,3):null, F?dir(L[k],F[k],1,5):null];
+}
+function profitName(r){
+  try{ var A=JSON.parse(r['推移']).perf.filter(function(x){ return !x[1]; }), L=A[A.length-1]; if(L[3]===null||L[3]===undefined) return '経常利益'; }catch(e){}
+  return '営業利益';
+}
+function trendHtml(t){
+  if(t===null) return '-';
+  var d=t.d, word=d>0?'上向き':(d<0?'下向き':'横ばい');
+  var text=t.g===null?word:(t.g>0?'+':'')+fmt(t.g,1)+'%';      // 率が出せないときは言葉で出す
+  var path=d>0?'M5 19L19 5M9 5h10v10':(d<0?'M5 5l14 14M9 19h10V9':'M4 12h16M14 6l6 6-6 6');
+  var col=d>0?'var(--accent)':(d<0?'var(--neg)':'var(--sub)');
+  return '<span style="color:'+col+';display:inline-flex;align-items:center;gap:6px"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="'+word+'"><path d="'+path+'"/></svg>'+text+'</span>';
+}
 // 毎年の配当と前年比(配当ページの取り込みがある銘柄だけ)。直近10年と今期予想を新しい順に出す
 function divYearsHtml(r){
   var d=null; try{ d=JSON.parse(r['推移']).div; }catch(e){}
@@ -1200,7 +1228,7 @@ function renderDetail(){
     var bd=breakdownHtml(r);
     var grid=function(cols){ return '<div class="dgrid">'+cols.map(function(c){ return '<div>'+lab(c)+'</div><div class="num">'+esc(cell(r,c))+'</div>'; }).join('')+'</div>'; };
     h+='<div style="display:flex;align-items:center;gap:10px"><span class="vbadge '+jclass(r['質的評価'])+'" style="font-size:18px">'+esc(r['質的評価'])+' '+esc(r['最終スコア'])+'</span><span class="sub">'+(r===latest?'最新の評価':'過去の評価')+' / '+esc(String(r['評価日']).slice(0,10))+'</span></div>';
-    h+='<div class="dsum"><div><small>行動判定</small><b>'+esc(actLabel(r)||'-')+'</b></div><div><small>現在株価</small><b>'+esc(cell(r,'現在株価'))+'</b></div><div><small>購入基準</small><b>'+esc(cell(r,'購入基準'))+'</b></div><div><small>割安度</small><b>'+esc(cell(r,'割安度'))+'</b></div><div><small>配当利回り</small><b>'+esc(pct(r,'配当利回り'))+'</b></div><div><small>1株配当(予想)</small><b>'+esc(dpsText(r))+'</b></div><div><small>自己資本比率</small><b>'+esc(pct(r,'自己資本'))+'</b></div><div><small>今期の配当(予想)</small><b'+(/^(減配|無配)/.test(dvState(r))?' style="color:var(--neg)"':'')+'>'+esc(dvState(r))+'</b></div><div style="grid-column:span 2"><small>増配率(年平均) 3年 / 5年 / 10年</small><b>'+esc(['増配率3年','増配率5年','増配率10年'].map(function(c){ return dgText(r,c); }).join(' / '))+'</b></div></div>';
+    h+='<div class="dsum"><div><small>行動判定</small><b>'+esc(actLabel(r)||'-')+'</b></div><div><small>現在株価</small><b>'+esc(cell(r,'現在株価'))+'</b></div><div><small>購入基準</small><b>'+esc(cell(r,'購入基準'))+'</b></div><div><small>割安度</small><b>'+esc(cell(r,'割安度'))+'</b></div><div><small>'+profitName(r)+'(3年の年平均)</small><b>'+trendHtml(trendDir(r)[0])+'</b></div><div><small>'+profitName(r)+'(今期予想)</small><b>'+trendHtml(trendDir(r)[1])+'</b></div><div><small>配当利回り</small><b>'+esc(pct(r,'配当利回り'))+'</b></div><div><small>1株配当(予想)</small><b>'+esc(dpsText(r))+'</b></div><div><small>自己資本比率</small><b>'+esc(pct(r,'自己資本'))+'</b></div><div><small>今期の配当(予想)</small><b'+(/^(減配|無配)/.test(dvState(r))?' style="color:var(--neg)"':'')+'>'+esc(dvState(r))+'</b></div><div style="grid-column:span 2"><small>増配率(年平均) 3年 / 5年 / 10年</small><b>'+esc(['増配率3年','増配率5年','増配率10年'].map(function(c){ return dgText(r,c); }).join(' / '))+'</b></div></div>';
     h+=(r['メモ']?'<div class="memo">'+esc(r['メモ'])+'</div>':'');
     h+=divYearsHtml(r);
     h+=momentumHtml(r);
