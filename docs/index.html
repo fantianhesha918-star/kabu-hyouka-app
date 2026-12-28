@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1c5a46">
-<meta name="app-version" content="20261228135245">
+<meta name="app-version" content="20261228135557">
 <title>株買付判断</title>
 <style>
 :root{
@@ -994,6 +994,29 @@ function openDetail(code,rec){
   renderDetail(); var d=$('#dlg'); if(!d.open) d.showModal();
 }
 function pct(r,c){ var v=cell(r,c); return v==='-'?v:v+'%'; }
+function dgText(r,c){ var v=cell(r,c), n=Number(v); return v==='-'||isNaN(n)?'-':(n>0?'+':'')+fmt(n,1)+'%'; }
+// 今期の配当: 増配・減配(率つき)・据え置き・無配。実績の配当が無い記録は判定できないので「-」
+function dvState(r){
+  if(cell(r,'配当利回り')!=='-'&&Number(r['配当利回り'])===0) return '無配';
+  var v=cell(r,'予想増配率'), n=Number(v); if(v==='-'||isNaN(n)) return '-';
+  return n>0?'増配 '+dgText(r,'予想増配率'):(n<0?'減配 '+dgText(r,'予想増配率'):'据え置き');
+}
+// 毎年の配当と前年比(配当ページの取り込みがある銘柄だけ)。直近10年と今期予想を新しい順に出す
+function divYearsHtml(r){
+  var d=null; try{ d=JSON.parse(r['推移']).div; }catch(e){}
+  var head='<div class="bk"><h3><span>毎年の配当と増配率</span><span></span></h3>';
+  if(!d||d.length<2) return head+'<div class="sub">年ごとの配当がありません。再評価のときにマネックスの「配当」ページも貼って保存すると出ます。</div></div>';
+  var rows=d.map(function(x,i){
+    var ym=String(x[0]), v=x[2], q=i?d[i-1]:null, t='-', neg=false;
+    if(v===0){ t='無配'; neg=true; }
+    else if(q&&Number(ym.slice(0,4))-Number(String(q[0]).slice(0,4))===1&&v>0){
+      if(q[2]===0) t='復配';
+      else if(q[2]>0){ var g=Math.round((v/q[2]-1)*1000)/10; neg=g<0; t=g>0?'増配 +'+fmt(g,1)+'%':(g<0?'減配 '+fmt(g,1)+'%':'据え置き'); }
+    }
+    return '<tr><th>'+ym.slice(0,4)+'年'+Number(ym.slice(4))+'月期'+(x[1]?'(予想)':'')+'</th><td class="num">'+(v===null?'-':fmt(v,2).replace(/\.00$/,'')+'円')+'</td><td class="num"'+(neg?' style="color:var(--neg)"':'')+'>'+t+'</td></tr>';
+  }).slice(-11).reverse();
+  return head+'<table class="cmptbl dyear">'+rows.join('')+'</table></div>';
+}
 // 1株配当(予想): 配当ページの取り込みがあればその値。無ければ 予想利回り×株価 で逆算して「約」を付ける
 function dpsText(r){
   try{ var f=JSON.parse(r['推移']).div.filter(function(x){ return x[1]; })[0]; if(f) return fmt(f[2],2).replace(/\.00$/,'')+'円'; }catch(e){}
@@ -1177,8 +1200,9 @@ function renderDetail(){
     var bd=breakdownHtml(r);
     var grid=function(cols){ return '<div class="dgrid">'+cols.map(function(c){ return '<div>'+lab(c)+'</div><div class="num">'+esc(cell(r,c))+'</div>'; }).join('')+'</div>'; };
     h+='<div style="display:flex;align-items:center;gap:10px"><span class="vbadge '+jclass(r['質的評価'])+'" style="font-size:18px">'+esc(r['質的評価'])+' '+esc(r['最終スコア'])+'</span><span class="sub">'+(r===latest?'最新の評価':'過去の評価')+' / '+esc(String(r['評価日']).slice(0,10))+'</span></div>';
-    h+='<div class="dsum"><div><small>行動判定</small><b>'+esc(actLabel(r)||'-')+'</b></div><div><small>現在株価</small><b>'+esc(cell(r,'現在株価'))+'</b></div><div><small>購入基準</small><b>'+esc(cell(r,'購入基準'))+'</b></div><div><small>割安度</small><b>'+esc(cell(r,'割安度'))+'</b></div><div><small>配当利回り</small><b>'+esc(pct(r,'配当利回り'))+'</b></div><div><small>1株配当(予想)</small><b>'+esc(dpsText(r))+'</b></div><div><small>自己資本比率</small><b>'+esc(pct(r,'自己資本'))+'</b></div></div>';
+    h+='<div class="dsum"><div><small>行動判定</small><b>'+esc(actLabel(r)||'-')+'</b></div><div><small>現在株価</small><b>'+esc(cell(r,'現在株価'))+'</b></div><div><small>購入基準</small><b>'+esc(cell(r,'購入基準'))+'</b></div><div><small>割安度</small><b>'+esc(cell(r,'割安度'))+'</b></div><div><small>配当利回り</small><b>'+esc(pct(r,'配当利回り'))+'</b></div><div><small>1株配当(予想)</small><b>'+esc(dpsText(r))+'</b></div><div><small>自己資本比率</small><b>'+esc(pct(r,'自己資本'))+'</b></div><div><small>今期の配当(予想)</small><b'+(/^(減配|無配)/.test(dvState(r))?' style="color:var(--neg)"':'')+'>'+esc(dvState(r))+'</b></div><div style="grid-column:span 2"><small>増配率(年平均) 3年 / 5年 / 10年</small><b>'+esc(['増配率3年','増配率5年','増配率10年'].map(function(c){ return dgText(r,c); }).join(' / '))+'</b></div></div>';
     h+=(r['メモ']?'<div class="memo">'+esc(r['メモ'])+'</div>':'');
+    h+=divYearsHtml(r);
     h+=momentumHtml(r);
     if(bd){
       h+='<div style="font-size:13px;color:var(--sub);margin-top:12px">点数の内訳(旧スコア '+esc(cell(r,'旧スコア'))+' + 追加調整 '+esc(cell(r,'追加調整'))+' = '+esc(cell(r,'最終スコア'))+')</div>'+bd;
