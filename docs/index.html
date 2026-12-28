@@ -1,0 +1,1398 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1c5a46">
+<meta name="app-version" content="20261228125228">
+<title>株買付判断</title>
+<style>
+:root{
+  --bg:#f3f5f2; --card:#ffffff; --ink:#1d2a25; --sub:#667570; --line:#dfe6e1; --soft:#eef2ef;
+  --accent:#1c5a46; --accent-ink:#ffffff;
+  --buy:#1f7a4f; --buy-bg:#e3f3ea; --watch:#a86a0c; --watch-bg:#fbf0d9; --pass:#7b8794; --pass-bg:#ebeef1;
+  --neg:#b4413a; --radius:14px;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Hiragino Sans","Yu Gothic UI","Meiryo",system-ui,sans-serif;font-size:15px;line-height:1.55;font-feature-settings:"palt"}
+button,input,select,textarea{font:inherit;color:inherit}
+.num{font-variant-numeric:tabular-nums}
+header.top{position:sticky;top:0;z-index:20;background:var(--accent);color:var(--accent-ink);padding:10px 16px;padding-top:calc(10px + env(safe-area-inset-top));display:flex;align-items:center;gap:14px}
+header.top h1{font-size:17px;margin:0;font-weight:700;letter-spacing:.04em}
+.tabs{display:flex;gap:4px;margin-left:8px}
+.tab{background:transparent;border:0;color:rgba(255,255,255,.72);padding:7px 14px;border-radius:999px;cursor:pointer;display:flex;align-items:center;gap:6px;font-weight:600}
+.tab svg{width:17px;height:17px}
+.tab[aria-selected="true"]{background:rgba(255,255,255,.18);color:#fff}
+.spacer{flex:1}
+.topsave{display:flex;align-items:center;gap:6px;border:0;border-radius:999px;padding:7px 14px;font-weight:700;font-size:14px;background:#fff;color:var(--accent);cursor:pointer;white-space:nowrap}.topsave svg{width:17px;height:17px}.topsave:disabled{opacity:.45;cursor:default}
+.sync{font-size:12px;background:rgba(255,255,255,.14);padding:5px 10px;border-radius:999px;border:0;color:#fff;cursor:pointer;white-space:nowrap}
+.sync.ok{background:rgba(255,255,255,.22)}
+main{max-width:1180px;margin:0 auto;padding:16px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:16px;align-items:start}
+.col-result{position:sticky;top:68px}
+@media(max-width:900px){.grid{grid-template-columns:1fr}.col-result{position:static;order:-1}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px}
+.card h2{font-size:14px;margin:0 0 12px;color:var(--sub);font-weight:700;letter-spacing:.06em;display:flex;align-items:center;gap:8px}
+.card h2 .step{background:var(--accent);color:#fff;width:20px;height:20px;border-radius:50%;display:inline-grid;place-items:center;font-size:12px}
+.row{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));margin-bottom:10px}
+label.f{display:block;font-size:12px;color:var(--sub);font-weight:600}
+label.f input,label.f select,label.f textarea{display:block;width:100%;margin-top:4px;padding:9px 10px;border:1px solid var(--line);border-radius:9px;background:#fff;font-size:16px;min-height:42px}
+label.f input:focus,label.f select:focus,label.f textarea:focus{outline:2px solid var(--accent);outline-offset:-1px}
+label.f .unit{font-weight:400;margin-left:4px}
+textarea.paste{min-height:110px;resize:vertical;font-size:13px;line-height:1.4}
+.hint{font-size:12px;color:var(--sub);margin:6px 0 0}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{font-size:12px;padding:3px 9px;border-radius:999px;background:var(--soft);color:var(--sub)}
+.chip.ok{background:var(--buy-bg);color:var(--buy)}
+.chip.miss{background:#f9e4e1;color:var(--neg)}
+details.sec{border-top:1px solid var(--line);padding:12px 0 2px}
+details.sec:first-of-type{border-top:0}
+details.sec>summary{cursor:pointer;font-weight:700;list-style:none;display:flex;align-items:center;justify-content:space-between;padding:2px 0 10px}
+details.sec>summary::-webkit-details-marker{display:none}
+details.sec>summary .tag{font-size:12px;font-weight:600;color:var(--sub)}
+details.sec>summary::after{content:"";width:8px;height:8px;border-right:2px solid var(--sub);border-bottom:2px solid var(--sub);transform:rotate(45deg);margin-left:10px;transition:.15s}
+details.sec[open]>summary::after{transform:rotate(-135deg)}
+/* result */
+.result{padding:18px}
+.verdict-row{display:flex;align-items:center;gap:16px}
+.score{font-size:64px;font-weight:800;line-height:1;letter-spacing:-.02em}
+.score small{font-size:15px;font-weight:600;color:var(--sub);margin-left:4px}
+.vbadge{display:inline-block;padding:6px 18px;border-radius:999px;font-weight:800;font-size:20px}
+.buy{background:var(--buy-bg);color:var(--buy)} .watch{background:var(--watch-bg);color:var(--watch)} .pass{background:var(--pass-bg);color:var(--pass)}
+.sub{color:var(--sub);font-size:13px}
+.gauge{position:relative;height:12px;border-radius:99px;margin:20px 0 6px;background:linear-gradient(90deg,var(--pass-bg) 0 var(--p18),var(--watch-bg) var(--p18) var(--p23),var(--buy-bg) var(--p23) 100%)}
+.gauge .mk{position:absolute;top:-5px;width:4px;height:22px;border-radius:2px;background:var(--ink);transform:translateX(-50%)}
+.gauge-l{position:relative;height:16px;font-size:11px;color:var(--sub)}
+.gauge-l span{position:absolute;transform:translateX(-50%)}
+.action{margin:14px 0 4px;padding:12px 14px;border-radius:12px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.action b{font-size:17px}
+.price{margin-top:14px;border-top:1px dashed var(--line);padding-top:14px}
+.price h3{font-size:12px;color:var(--sub);margin:0 0 8px;letter-spacing:.06em}
+.pbig{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.pbig .v{font-size:34px;font-weight:800}
+.pbig .u{color:var(--sub);font-size:13px}
+.scale{position:relative;height:14px;margin:26px 4px 24px;border-radius:99px;overflow:visible;display:flex}
+.scale i{display:block;height:100%}
+.scale .z1{background:#9bd3b4;border-radius:99px 0 0 99px}.scale .z2{background:#f1cf86}.scale .z3{background:#d6dbe0;border-radius:0 99px 99px 0}
+.scale .now{position:absolute;top:-22px;transform:translateX(-50%);font-size:11px;font-weight:700;white-space:nowrap}
+.scale .now::after{content:"";display:block;margin:2px auto 0;width:0;height:0;border:6px solid transparent;border-top:8px solid var(--ink);border-bottom:0}
+.scale .tk{position:absolute;top:18px;transform:translateX(-50%);font-size:11px;color:var(--sub);white-space:nowrap}
+.kv{display:grid;grid-template-columns:1fr auto;gap:4px 10px;font-size:13px;margin-top:8px}
+.kv span:nth-child(odd){color:var(--sub)}
+.kv span:nth-child(even){text-align:right;font-weight:600}
+.bk{margin-top:16px;border-top:1px dashed var(--line);padding-top:12px}
+.bk h3{font-size:12px;color:var(--sub);margin:0 0 6px;letter-spacing:.06em;display:flex;justify-content:space-between}
+.ir{display:grid;grid-template-columns:118px 1fr 44px;align-items:center;gap:8px;padding:5px 0;font-size:13px}
+.ir .lab{color:var(--ink)} .ir .lab em{font-style:normal;color:var(--sub);font-size:11px;display:block}
+.bar{height:8px;background:var(--soft);border-radius:99px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:99px;background:var(--buy)}
+.bar.negbar i{background:var(--neg);float:right}
+.pts{text-align:right;font-weight:700}
+.pts.neg{color:var(--neg)} .pts.zero{color:var(--sub);font-weight:500}
+.warn>summary{cursor:pointer;list-style:none}.warn[open]>summary{margin-bottom:6px}.warn{margin-top:12px;background:#fff6e5;border:1px solid #f0dcb0;border-radius:10px;padding:10px 12px;font-size:12.5px;color:#7a5410}
+.warn ul{margin:4px 0 0;padding-left:18px}
+.btn{border:0;border-radius:11px;padding:12px 18px;font-weight:700;cursor:pointer;font-size:15px}
+.btn.primary{background:var(--accent);color:#fff;width:100%;display:flex;align-items:center;justify-content:center;gap:8px}
+.btn.primary:disabled{opacity:.4;cursor:not-allowed}
+.btn.ghost{background:var(--soft);color:var(--ink)}
+.btn.sm{padding:7px 12px;font-size:13px;border-radius:9px}
+.btn svg{width:18px;height:18px}
+.btnrow{display:flex;gap:8px;margin-top:12px}
+/* records */
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+.periodbar{margin:0 0 10px;overflow-x:auto;width:max-content;max-width:100%}.seg{display:flex;background:var(--soft);padding:3px;border-radius:999px;gap:2px}
+.seg button{border:0;background:transparent;padding:7px 14px;border-radius:999px;font-weight:700;cursor:pointer;color:var(--sub);white-space:nowrap}
+.seg button .n{font-weight:500;margin-left:5px;font-size:12px}
+.seg button[aria-pressed="true"]{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.seg button.buy[aria-pressed="true"]{background:var(--buy);color:#fff}
+.seg button.watch[aria-pressed="true"]{background:var(--watch);color:#fff}
+.seg button.pass[aria-pressed="true"]{background:var(--pass);color:#fff}
+.toolbar input[type=search],.toolbar select{padding:8px 12px;border:1px solid var(--line);border-radius:999px;background:#fff;font-size:15px;min-height:38px}
+.toolbar input[type=search]{min-width:120px;flex:1;max-width:260px}
+@media(max-width:600px){header.top{gap:8px;padding-left:12px;padding-right:12px;flex-wrap:wrap}header.top h1{white-space:nowrap;font-size:15px}.tab{white-space:nowrap}#glBtn span{display:none}#glBtn{padding:7px 10px}.tabs{margin-left:0}.tab{padding:7px 10px}.toolbar input[type=search]{max-width:none;flex:1 1 100%}.score{font-size:54px}main{padding:12px}.ir{grid-template-columns:100px 1fr 38px}}
+.togg{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--sub);font-weight:600;cursor:pointer}
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(330px,100%),1fr));gap:12px}
+.list>*,.rc>*{min-width:0}
+.toolbar>*{min-width:0}
+.seg{overflow-x:auto;max-width:100%;scrollbar-width:none}
+.seg::-webkit-scrollbar{display:none}
+main{overflow-x:hidden}
+.rc{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px;cursor:pointer;display:grid;grid-template-columns:62px 1fr;gap:12px;text-align:left;width:100%}
+.rc:hover{border-color:#b5c7bd}
+.rc .sc{display:grid;place-items:center;border-radius:12px;font-size:26px;font-weight:800;min-height:62px;align-self:start}
+.rc .nm{font-weight:700;font-size:16px;display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}
+.rc .nm small{color:var(--sub);font-weight:500;font-size:12px}
+.rc .meta{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.mini.pass2{background:#3b3b3b;color:#fff}
+.mini{font-size:12px;padding:2px 9px;border-radius:999px;font-weight:700}
+.rc .px{font-size:13px;color:var(--sub);display:flex;flex-wrap:wrap;gap:4px 14px}
+.rc .px b{color:var(--ink)}
+.empty{text-align:center;color:var(--sub);padding:50px 10px}
+dialog{border:0;border-radius:18px;padding:0;max-width:620px;width:calc(100% - 24px);box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.dtabs{display:flex;gap:6px;overflow-x:auto;margin:14px 0 12px;padding-bottom:2px;scrollbar-width:none}
+.dtabs::-webkit-scrollbar{display:none}
+.dt{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 14px;font-weight:700;cursor:pointer;white-space:nowrap;color:var(--sub);display:flex;align-items:center;gap:6px}
+.dt .nw{font-size:10px;background:var(--accent);color:#fff;border-radius:99px;padding:1px 6px;font-weight:600}
+.dt[aria-pressed="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}
+.dt[aria-pressed="true"] .nw{background:#fff;color:var(--accent)}
+.dt.cmpb{margin-left:auto;border-style:dashed}
+.cmpsel{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.cmphead{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:6px}
+.cmptbl{width:100%;border-collapse:collapse;font-size:13px}
+.cmptbl th{text-align:left;color:var(--sub);font-weight:500;padding:4px 6px;border-bottom:1px solid var(--soft);width:34%}
+.cmptbl td{padding:4px 6px;border-bottom:1px solid var(--soft);width:33%;word-break:break-all}
+.cmptbl tr.chg th,.cmptbl tr.chg td{background:#fff3d0;color:var(--ink);font-weight:700}
+.cmpmemo{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+dialog{max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow:auto}
+dialog::backdrop{background:rgba(20,30,25,.5)}
+.dlg{padding:20px}
+.ptog{display:flex;gap:12px;flex-wrap:wrap;font-size:12.5px;font-weight:700;margin:4px 0}.ptog input{margin-right:3px}
+.updbar{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:60;display:flex;align-items:center;gap:8px;background:#222;color:#fff;border-radius:14px;padding:10px 14px;box-shadow:0 6px 24px rgba(0,0,0,.35)}.updbar span{flex:1;font-weight:700;font-size:14px}
+.hh{display:block;font-size:11px;font-weight:400;color:var(--sub,#6b7a72);line-height:1.3;margin-top:1px}.glhead{position:sticky;top:0;z-index:2;margin:-20px -20px 0;padding:20px 20px 10px;background:var(--card,#fff);border-bottom:1px solid var(--line)}.glg{font-weight:800;margin:14px 0 4px;padding-bottom:3px;border-bottom:2px solid var(--line)}.glt{padding:7px 0;border-bottom:1px solid var(--soft)}.glt b{font-size:14px}
+.charts{margin-top:14px}.chart{margin:0 0 12px;padding:8px 10px;border:1px solid var(--line);border-radius:10px}.chart .ct{font-weight:700;font-size:13px;margin-bottom:2px}
+.dsum{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:12px 0}.dsum>div{background:var(--soft);border-radius:10px;padding:8px 10px}.dsum small{display:block;font-size:11px;color:var(--sub)}.dsum b{font-size:15px}
+.dgp{margin:14px 0 4px}.dgp h4{margin:0 0 4px;display:flex;justify-content:space-between;align-items:baseline;font-size:14px;border-bottom:2px solid var(--line);padding-bottom:4px}.dgp .st{font-weight:800}
+.dgp .it{display:grid;grid-template-columns:1fr auto 44px;gap:8px;align-items:center;padding:4px 0;font-size:13px;border-bottom:1px solid var(--soft)}.dgp .it .rw{color:var(--sub)}
+ol.pubsteps{margin:0 0 8px;padding-left:22px;font-size:14px;line-height:1.7}details.dref{margin:14px 0}details.dref>summary{cursor:pointer;font-weight:700;font-size:14px;padding:6px 0}
+.dgrid{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:2px 12px;font-size:13px;margin:12px 0}
+@media(max-width:480px){.dgrid{grid-template-columns:auto 1fr}}
+.dgrid div:nth-child(odd){color:var(--sub)}
+.dgrid div{padding:3px 0;border-bottom:1px solid var(--soft)}
+.memo{background:var(--soft);border-radius:10px;padding:10px 12px;font-size:13px;white-space:pre-wrap;word-break:break-word}
+.gate{position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:20px;text-align:center}
+.gate .card{max-width:360px;width:100%;padding:28px 22px}.gate h2{display:block;margin:0 0 10px;font-size:18px;color:var(--ink)}.gate p{font-size:13px;color:var(--sub);margin:0 0 18px}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translate(-50%,30px);background:#1d2a25;color:#fff;padding:12px 18px;border-radius:12px;font-size:14px;opacity:0;pointer-events:none;transition:.25s;z-index:60;max-width:92%}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.readonly .only-pc{display:none!important}
+[hidden]{display:none!important}
+.nextbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--buy);border-radius:var(--radius);padding:12px 14px;margin-bottom:14px}
+.nextbar .nx{flex:1 1 220px;min-width:0}.nextbar .nx b{font-size:17px}.nextbar .nx .sub{margin-top:2px}
+.trow{display:grid;grid-template-columns:54px 1fr auto;gap:4px 10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+.tlink{color:inherit;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}.trow .tc{font-weight:800}.trow .tn{font-weight:700}.trow .tm{grid-column:2;color:var(--sub);font-size:12.5px}
+.trow .ta{grid-column:3;grid-row:1/3;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.tbadge{display:inline-block;font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 8px;margin-left:6px;background:var(--soft);color:var(--sub)}
+.tbadge.todo{background:#e6f0ff;color:#245}.tbadge.rest{background:#f1ecdf;color:#775}.tbadge.done{background:#e3f4e8;color:#2a6}
+.only-phone{display:none}.readonly .only-phone{display:inline-block}
+.note{font-size:12px;color:var(--sub);background:var(--soft);border-radius:10px;padding:8px 10px;margin-top:10px}
+textarea.io{width:100%;min-height:120px;font-size:12px}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>株買付判断</h1>
+  <nav class="tabs" role="tablist">
+    <button class="tab" role="tab" id="tab-eval" aria-selected="true" data-view="eval"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>評価</button>
+    <button class="tab" role="tab" id="tab-list" aria-selected="false" data-view="list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12l1.6 1.6L14 10M9 17h6"/></svg>評価リスト</button>
+    <button class="tab" role="tab" id="tab-rec" aria-selected="false" data-view="rec"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>記録</button>
+  </nav>
+  <div class="spacer"></div>
+  <button class="topsave" id="topSave" disabled title="この評価を記録に保存"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v6h7V3M8 21v-7h8v7"/></svg><span id="topSaveT">保存</span></button>
+  <button class="topsave" id="glBtn" title="用語の意味" style="background:transparent;color:var(--accent-ink);border:1px solid var(--accent-ink)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5M9 8h6M9 12h6"/></svg><span>用語の意味</span></button>
+  <button class="sync only-pc" id="syncBtn" title="記録の保存先"></button>
+  <button class="sync" id="outBtn" title="ログアウト" hidden>ログアウト</button>
+</header>
+
+<main>
+<!-- ============ 評価 ============ -->
+<section id="view-eval">
+ <div class="grid">
+  <div class="col-in">
+    <div class="card">
+      <h2><span class="step">1</span>銘柄と株価(貼り付けで自動入力。直せます)</h2>
+      <div class="row">
+        <label class="f">銘柄コード<input id="code" data-k="code" inputmode="numeric" autocomplete="off" placeholder="自動入力"></label>
+        <label class="f">銘柄名<input id="name" data-k="name" autocomplete="off" placeholder="自動入力"></label>
+        <label class="f">現在株価<span class="unit">円</span><input id="price" data-k="price" inputmode="decimal" placeholder="自動入力"></label>
+      </div>
+      <div class="row">
+        <label class="f">業種(業種平均の区分)<select id="industry" data-k="industry"><option value="">未選択</option></select></label>
+        <label class="f">評価日<input id="date" data-k="date" type="date"></label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span class="step">2</span>マネックス銘柄スカウターのページをまるごと貼り付け</h2>
+      <label class="f">マネックスの指標一覧を、ページごとまとめてコピー&ペースト(必要な12項目だけ自動で拾います)
+        <textarea class="paste" id="paste" placeholder="ここにマネックスのページを貼り付けます"></textarea>
+      </label>
+      <div class="chips" id="pasteChips"></div>
+      <details class="warn" id="pasteWarn" hidden><summary id="pasteWarnS"></summary><div id="pasteWarnB"></div></details>
+      <p class="hint" id="pasteHint">まとめて貼るだけでOK。他の項目が混ざっていても、必要な分だけ拾います。数値は直接直せます。</p>
+      <details class="sec" open style="margin-top:12px">
+        <summary>取り込み結果(修正可)<span class="tag">12項目</span></summary>
+        <div class="row" id="parsedGrid"></div>
+        <label class="f" style="max-width:340px">連続増配の年数(上書き)<span class="unit">年</span>
+          <input id="incOverride" data-k="incOverride" inputmode="numeric" placeholder="表示が違う場合だけ入力">
+        </label>
+        <p class="hint" id="incHint"></p>
+      </details>
+    </div>
+
+    <div class="card">
+      <h2><span class="step">3</span>追加評価の入力(分かる分だけ)</h2>
+      <details class="sec" open>
+        <summary>B1 予想配当性向<span class="tag">決算短信など</span></summary>
+        <div class="row">
+          <label class="f">会社予想の1株配当<span class="unit">円</span><input data-k="dps" inputmode="decimal"></label>
+          <label class="f">会社予想EPS<span class="unit">円</span><input data-k="eps" inputmode="decimal"></label>
+        </div>
+      </details>
+      <details class="sec">
+        <summary>参考指標用(点数には入りません)<span class="tag">直近の実績BPS</span></summary>
+        <div class="row">
+          <label class="f">直近の実績BPS<span class="unit">円</span><input data-k="bps" inputmode="decimal"></label>
+          <label class="f">直近期の実績1株配当<span class="unit">円</span><input data-k="dps0" inputmode="decimal"></label>
+          <label class="f">増配率 3年(年平均)<span class="unit">%</span><input data-k="dg3" inputmode="decimal"></label>
+          <label class="f">増配率 5年(年平均)<span class="unit">%</span><input data-k="dg5" inputmode="decimal"></label>
+          <label class="f">増配率 10年(年平均)<span class="unit">%</span><input data-k="dg10" inputmode="decimal"></label>
+        </div>
+      </details>
+      <details class="sec" open>
+        <summary>B2 営業利益トレンド<span class="tag">百万円</span></summary>
+        <div class="row">
+          <label class="f">直近通期の営業利益<input data-k="op0" inputmode="decimal"></label>
+          <label class="f">前期の営業利益<input data-k="opPrev" inputmode="decimal"></label>
+          <label class="f">来期の会社予想営業利益<input data-k="opNext" inputmode="decimal"></label>
+        </div>
+      </details>
+      <details class="sec" open>
+        <summary>B3 配当方針<span class="tag">IR資料の原文で確認</span></summary>
+        <div class="row">
+          <label class="f">基本点
+            <select data-k="b3base">
+              <option value="">未確認(0点)</option>
+              <option value="3">3  累進配当・DOE下限</option>
+              <option value="2">2  下限配当額</option>
+              <option value="1">1  配当性向の目標</option>
+              <option value="0">0  なし</option>
+            </select></label>
+          <label class="f">「原則として」など条件付き
+            <select data-k="b3cond"><option value="">なし</option><option value="あり">あり(1点減)</option></select></label>
+        </div>
+        <label class="f">方針の根拠(資料名と該当の一文)<input data-k="b3note" placeholder="2026年3月期決算短信P7「…」"></label>
+      </details>
+      <details class="sec" open>
+        <summary>B5 営業CFの配当カバー<span class="tag">金融は対象外</span></summary>
+        <div class="row">
+          <label class="f">直近期の配当金総額<input data-k="divTotal" inputmode="decimal"></label>
+          <label class="f">営業CF 直近期<input data-k="cf0" inputmode="decimal"></label>
+          <label class="f">営業CF 直近3期平均<input data-k="cf3" inputmode="decimal"></label>
+        </div>
+      </details>
+      <details class="sec">
+        <summary>優待・メモ<span class="tag">記録に残る</span></summary>
+        <div class="row">
+          <label class="f">優待<select data-k="yutai"><option value="">未確認</option><option value="あり">あり</option><option value="なし">なし</option></select></label>
+          <label class="f">優待の内容<input data-k="yutaiNote" placeholder="QUOカード 300株以上"></label>
+        </div>
+        <label class="f">メモ<textarea data-k="memo" rows="3" style="font-size:14px"></textarea></label>
+      </details>
+    </div>
+  </div>
+
+  <aside class="col-result">
+    <div class="card result" id="result"></div>
+  </aside>
+ </div>
+</section>
+
+<!-- ============ 記録 ============ -->
+<section id="view-list" hidden>
+  <div class="toolbar">
+    <div class="seg" id="tFilter"></div>
+    <input type="search" id="tq" placeholder="コード・銘柄名で検索">
+  </div>
+  <p class="sub" id="tNote" style="margin:0 0 12px"></p>
+  <div id="tlist"></div>
+  <div class="empty" id="tEmpty" hidden>該当する銘柄がありません</div>
+</section>
+<section id="view-rec" hidden>
+  <div class="seg periodbar" id="fPeriod"></div>
+  <div class="toolbar">
+    <div class="seg" id="fJudge"></div>
+    <label class="togg"><input type="checkbox" id="fP2"> 見送り2回以上のみ</label>
+    <input type="search" id="fq" placeholder="コード・銘柄名で検索">
+    <select id="fsort">
+      <option value="score">最終スコア順</option>
+      <option value="date">評価日が新しい順</option>
+      <option value="code">コード順</option>
+      <option value="cheap">基準より安い順</option>
+      <option value="safety">安全域が高い順</option>
+    </select>
+    <span class="spacer"></span>
+    <button class="btn primary sm only-pc" id="pubBtn" style="width:auto">スマホへの公開手順</button>
+    <button class="btn ghost sm only-pc" id="ioBtn">取り込み・書き出し</button>
+    <button class="btn primary only-phone" id="sendBtn" style="width:auto;padding:8px 16px;font-size:14px">PCに送る</button>
+  </div>
+  <div class="list" id="list"></div>
+  <div class="empty" id="empty" hidden>該当する記録がありません</div>
+  <p class="sub" id="recFoot" style="text-align:center;margin-top:18px"></p>
+</section>
+</main>
+
+<dialog id="dlg"><div class="dlg" id="dlgBody"></div></dialog>
+<dialog id="glDlg"><div class="dlg">
+  <div class="glhead"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h3 style="margin:0">用語の意味</h3><button class="btn ghost sm" id="glClose">閉じる</button></div>
+  <input type="search" id="glQ" placeholder="用語で検索(例: PBR)" style="width:100%;margin:10px 0 0;padding:9px 12px;border:1px solid var(--line);border-radius:10px;font-size:15px"></div>
+  <div id="glList"></div>
+</div></dialog>
+<dialog id="ioDlg"><div class="dlg">
+  <h3 style="margin:0 0 6px">取り込み・書き出し</h3>
+  <p class="sub" style="margin:0 0 10px">表のコピー(Excel・スプレッドシートに貼り付け可)や、列順が同じ表の取り込みができます。</p>
+  <div class="btnrow" style="margin-top:0;flex-wrap:wrap">
+    <button class="btn ghost sm" id="ioCopy">TSVをコピー</button>
+    <button class="btn ghost sm" id="ioJson">records.jsonを書き出し</button>
+  </div>
+  <label class="f" style="margin-top:14px">TSVを貼り付けて取り込む(1行目が見出しなら自動で飛ばします)
+    <textarea class="io" id="ioText"></textarea></label>
+  <div class="btnrow"><button class="btn primary" id="ioImport" style="width:auto;padding:10px 20px">取り込む</button><button class="btn ghost" id="ioClose">閉じる</button></div>
+  <p class="hint" id="ioMsg"></p>
+</div></dialog>
+<dialog id="pubDlg"><div class="dlg">
+  <h3 style="margin:0 0 6px">スマホへの公開手順</h3>
+  <p class="sub" style="margin:0 0 8px">PCで保存した記録を、スマホで見られるようにします。評価を数件保存した後や、その日の作業の終わりに1回やれば十分です。</p>
+  <ol class="pubsteps">
+    <li>デスクトップの「スマホに公開」ショートカットをダブルクリックします(中身は評価アプリフォルダの <b>公開.bat</b>)。</li>
+    <li>黒い画面が開き、自動で次の処理が進みます: 最新の記録のコピー、テスト、件数チェック(減っていたら停止)、バックアップ、GitHubへの送信。</li>
+    <li>「Done」と出たら完了です。何かキーを押すと閉じます。</li>
+    <li>約1分待ってから、スマホでこのページを再読み込みします。「新しい版があります」と出たら「更新する」を押します。</li>
+  </ol>
+  <p class="hint">「[STOP]」と出たときは、公開されていません。内容をクロコに伝えてください。記録は消えていません。</p>
+  <details class="dref"><summary>トークンで、アプリから直接公開する(任意・通常は使いません)</summary>
+  <p class="sub" style="margin:0 0 10px" id="pubInfo"></p>
+  <div id="pubTokRow">
+    <p class="sub" style="margin:0 0 8px">初回だけ、GitHubのトークンを入れます(このPCのブラウザにだけ保存。スマホには入れません)。トークンは、このリポジトリの「Contents: Read and write」だけを許可したものにしてください。</p>
+    <label class="f">トークン<input type="password" id="pubTok" autocomplete="off" placeholder="github_pat_..."></label>
+  </div>
+  <div class="btnrow"><button class="btn primary" id="pubGo" style="width:auto;padding:10px 20px">公開する</button><button class="btn ghost" id="pubClose">閉じる</button></div>
+  <p class="hint" id="pubMsg"></p>
+  <div class="btnrow" style="margin-top:10px"><button class="btn ghost sm" id="pubForget" style="color:var(--neg)" hidden>保存したトークンを消す</button></div>
+  <p class="hint">公開後、約1分でスマホに反映されます(スマホで再読み込み)。公開前に、公開側の記録が減らないか確認します。</p>
+  </details>
+</div></dialog>
+<dialog id="sendDlg"><div class="dlg">
+  <h3 style="margin:0 0 6px">PCに送る</h3>
+  <p class="sub" style="margin:0 0 10px" id="sendInfo"></p>
+  <p class="sub" style="margin:0 0 10px">下の文字をコピーして、LINEやメモなどでPCに送ります。PCでは、記録タブの「取り込み・書き出し」に貼り付けて「取り込む」を押すと、記録に入ります。</p>
+  <label class="f"><textarea class="io" id="sendText" readonly></textarea></label>
+  <div class="btnrow"><button class="btn primary" id="sendCopy" style="width:auto;padding:10px 20px">コピー</button><button class="btn ghost" id="sendClose">閉じる</button></div>
+  <p class="hint" id="sendMsg"></p>
+  <div class="btnrow" style="margin-top:14px"><button class="btn ghost sm" id="sendClear" style="color:var(--neg)">PCに送り終えたので、スマホ内の未送信分を消す</button></div>
+  <p class="hint">スマホのブラウザは、しばらく開かないと保存内容を消すことがあります。送り忘れにご注意ください。</p>
+</div></dialog>
+<div class="gate" id="gate" hidden><div class="card"><h2>株買付判断</h2><p id="gateMsg"></p><button class="btn primary" id="gateBtn" hidden>Googleでログイン</button></div></div>
+<div class="toast" id="toast"></div>
+
+<script src="engine.js"></script>
+<script src="firebase-config.js"></script>
+<script>if(window.KABU_FIREBASE){ var m=document.createElement('script'); m.type='module'; m.src='cloud.js'; m.onerror=function(){ window.dispatchEvent(new CustomEvent('kabucloud-failed',{detail:'cloud.js'})); }; document.body.appendChild(m); }</script>
+<script>
+(function(){
+'use strict';
+var E = window.KabuEngine;
+var $ = function(s,r){return (r||document).querySelector(s)};
+var $$ = function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))};
+var COLS = ['評価日','銘柄コード','銘柄名','業種','質的評価','行動判定','現在株価','購入基準','旧スコア','追加調整','最終スコア','配当利回り','配当性向','連続増配','10年増配','10年減配','メモ','割安度','自己資本','有利子','ROE','ROA','黒字年数','優待','優待の内容','予想配当性向','営業利益前期比','ミックス係数','簡易理論株価','安全域','実績1株配当','予想増配率','増配率3年','増配率5年','増配率10年','推移','配当方針点','配当方針条件','配当方針の根拠','個別メモ','内訳'];
+var LS = 'kabu_records_v1';
+var canWrite = ('showDirectoryPicker' in window);
+var dirHandle = null, dirOK = false;
+var db = {updated:'', records:[]};
+var S = {};              // 入力状態
+var cur = null;          // 直近の評価結果
+
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function fmt(n,d){ if(n===null||n===undefined||n===''||isNaN(n)) return '-'; return Number(n).toLocaleString('ja-JP',{maximumFractionDigits:d==null?0:d,minimumFractionDigits:d||0}); }
+function today(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function toast(msg,ms){ var t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toast._t); toast._t=setTimeout(function(){t.classList.remove('show')},ms||3200); }
+function jclass(v){ v=String(v||''); return v.indexOf('買い')===0?'buy':(v.indexOf('監視')===0?'watch':(v.indexOf('見送り')===0?'pass':'pass')); }
+
+/* ---------- 画面切替 ---------- */
+function showView(v){
+  $('#view-eval').hidden = v!=='eval'; $('#view-rec').hidden = v!=='rec'; $('#view-list').hidden = v!=='list';
+  $('#tab-eval').setAttribute('aria-selected', v==='eval'); $('#tab-rec').setAttribute('aria-selected', v==='rec'); $('#tab-list').setAttribute('aria-selected', v==='list');
+  if(v==='rec') renderList();
+  $('#topSave').hidden = v!=='eval';
+  if(v==='list'){ refreshQueue(); renderTargets(); }
+}
+$$('.tab').forEach(function(b){ b.addEventListener('click',function(){ showView(b.dataset.view); }); });
+
+/* ---------- 入力欄 ---------- */
+var PARSED = [
+  ['per','予想PER','倍'],['pbr','PBR','倍'],['roe','実績ROE','%'],['roa','実績ROA(金融のみ採点)','%'],
+  ['eq','自己資本比率','%'],['debt','有利子負債比率','%'],['yield','予想配当利回り','%'],['payout','配当性向','%'],
+  ['incYears','連続増配年数','期'],['profitYears','連続黒字年数(営業利益)','期'],['inc10','10年間の増配回数','回'],['dec10','10年間の減配回数','回']
+];
+(function buildForm(){
+  var sel=$('#industry'); E.IND_ROWS.forEach(function(r){ var o=document.createElement('option'); o.value=r[0]; o.textContent=r[0]; sel.appendChild(o); });
+  var g=$('#parsedGrid');
+  PARSED.forEach(function(p){
+    var l=document.createElement('label'); l.className='f';
+    l.innerHTML=esc(p[1])+'<span class="unit">'+p[2]+'</span><input data-k="'+p[0]+'" inputmode="decimal" autocomplete="off">';
+    g.appendChild(l);
+  });
+  $('#date').value = today(); S.date = today();
+})();
+document.addEventListener('input',function(e){
+  var k=e.target && e.target.dataset && e.target.dataset.k; if(!k) return;
+  S[k]=e.target.value; recalc();
+});
+document.addEventListener('change',function(e){
+  var k=e.target && e.target.dataset && e.target.dataset.k; if(!k) return;
+  S[k]=e.target.value; recalc();
+});
+function carryOver(){
+  var code=String(S.code||'').trim(); if(!code||S._carried===code) return;
+  var prev=null; db.records.forEach(function(r){ if(String(r['銘柄コード'])===code && (!prev || String(r['評価日'])>String(prev['評価日']))) prev=r; });
+  if(!prev) return; S._carried=code;
+  var got=[];
+  function put(k,v,label){ if(v===null||v===undefined||v==='') return; if(S[k]!==undefined&&S[k]!=='') return; setField(k,String(v)); got.push(label); }
+  put('yutai',prev['優待'],'優待'); put('yutaiNote',prev['優待の内容'],'優待の内容');
+  put('b3base',prev['配当方針点'],'配当方針'); put('b3cond',prev['配当方針条件'],'配当方針の条件'); put('b3note',prev['配当方針の根拠'],'方針の根拠');
+  put('memo',prev['個別メモ'],'メモ');
+  if(got.length){ recalc(); toast('前回('+String(prev['評価日']).slice(0,10)+')の入力を引き継ぎました: '+got.join('・')+'。配当方針は最新の資料で確認し直してください',6500); }
+}
+function setField(k,v){ S[k]=v; var el=$('[data-k="'+k+'"]'); if(el) el.value=v; }
+
+$('#paste').addEventListener('input',function(){ setTimeout(carryOver,0);
+  var txt=this.value;
+  var r=E.parsePaste(txt), pf=E.parsePerformance(txt), cf=E.parseCF(txt), dv=E.parseDividend(txt), ck=E.crossCheck(txt,r,pf,cf,dv);
+  var chips=[], n=0, np=0, nc=0, warns=[];
+  if(!S.series) S.series={};
+  if(pf.found && !ck.block.op && !ck.block.eps) S.series.perf=pf.series.map(function(x){ return [x.ym,x.fc?1:0,x.sales,x.op,x.ni,x.eps,x.bps,x.kei]; });
+  if(cf.found && !ck.block.cf0 && !ck.block.cf3) S.series.cf=cf.series.map(function(x){ return [x.ym,x.cf,x.inv,x.fcf]; });
+  if(dv.found && !ck.block.dps) S.series.div=dv.rows.map(function(x){ return [x.ym,x.forecast?1:0,x.dps]; });
+  r.__any=['per','pbr','roe','eq','debt','payout','profitYears','inc10','dec10'].some(function(k){return r.found[k]!==null&&r.found[k]!==undefined;});   // 指標一覧が貼られているか(配当ページだけでは一覧の項目を消さない)
+  // 別の銘柄を貼ったら、前の銘柄の入力(手入力分を含む)を先に空にする
+  var newStock = !!(r.code && S.code && String(r.code)!==String(S.code));
+  if(newStock){ ['code','name','industry','price','b3base','b3cond','b3note','yutai','yutaiNote','memo','incOverride','divTotal','dps','dps0','dg3','dg5','dg10','eps','bps','op0','opPrev','opNext','cf0','cf3'].forEach(function(k){ setField(k,''); }); S._divEst=false; S.series={}; if(pf.found&&!ck.block.op&&!ck.block.eps) S.series.perf=pf.series.map(function(x){ return [x.ym,x.fc?1:0,x.sales,x.op,x.ni,x.eps,x.bps,x.kei]; }); if(cf.found&&!ck.block.cf0&&!ck.block.cf3) S.series.cf=cf.series.map(function(x){ return [x.ym,x.cf,x.inv,x.fcf]; }); if(dv.found&&!ck.block.dps) S.series.div=dv.rows.map(function(x){ return [x.ym,x.forecast?1:0,x.dps]; }); }
+  // 1) 指標一覧(見出しの文字で読むので、位置に依存しない)
+  PARSED.forEach(function(p){
+    var v=r.found[p[0]];
+    if(v!==null && v!==undefined){ n++; setField(p[0],String(v)); chips.push('<span class="chip ok">'+esc(p[0]==='profitYears'&&r.profitBasis?'連続黒字年数(経常利益で代用)':p[1])+' '+esc(r.raw[p[0]])+'</span>'); }
+    else if(r.__any){ setField(p[0],''); var fin = p[0]==='roa'; chips.push('<span class="chip '+(fin?'':'miss')+'">'+esc(p[1])+(r.raw[p[0]]!==undefined?'(値なし)':'(見つからず)')+'</span>'); }
+  });
+  // 2) 見出しのない表(業績・キャッシュフロー)は、検算に通ったものだけ入れる
+  function put(k,label,v,dg,blocked,counter){
+    if(blocked){ setField(k,''); chips.push('<span class="chip miss">'+label+'(検算が合わず入力せず)</span>'); return; }
+    if(v!==null && v!==undefined){ counter(); setField(k,String(v)); chips.push('<span class="chip ok">'+label+' '+fmt(v,dg)+'</span>'); }
+    else chips.push('<span class="chip miss">'+label+'(見つからず)</span>');
+  }
+  if(pf.found){
+    put('op0','直近営業利益',pf.op0,0,ck.block.op,function(){np++;});
+    put('opPrev','前期営業利益',pf.opPrev,0,ck.block.op,function(){np++;});
+    put('opNext','来期予想営業利益',pf.opNext,0,ck.block.op,function(){np++;});
+    put('eps','予想EPS',pf.eps,1,ck.block.eps,function(){np++;});
+    put('bps','実績BPS(参考指標用)',pf.bps0,1,ck.block.bps,function(){});
+  }
+  if(cf.found){
+    put('cf0','営業CF(直近)',cf.cf0,0,ck.block.cf0,function(){nc++;});
+    put('cf3','営業CF(直近3期平均)',cf.cf3,0,ck.block.cf3,function(){nc++;});
+    if(r.divEst!=null && !ck.block.dps && !S.divTotal){ setField('divTotal',String(r.divEst)); chips.push('<span class="chip">配当金総額 約'+fmt(r.divEst)+'(概算)</span>'); S._divEst=true; }
+  }
+  // 3) ページ上部の情報
+  if(r.code && !S.code) setField('code',r.code);
+  if(r.name && !S.name) setField('name',r.name);
+  if(r.price){ setField('price',String(r.price)); chips.push('<span class="chip ok">現在値 '+fmt(r.price,1)+'</span>'); }
+  if(r.dps!=null){
+    if(ck.block.dps){ setField('dps',''); chips.push('<span class="chip miss">予想1株配当(検算が合わず入力せず)</span>'); }
+    else { setField('dps',String(r.dps)); chips.push('<span class="chip ok">予想1株配当 '+fmt(r.dps,1)+'</span>'); }
+  }
+  if(dv.found){
+    if(ck.block.dps){ setField('dps',''); }
+    else if(dv.dpsNext!=null){ setField('dps',String(dv.dpsNext)); chips.push('<span class="chip ok">予想1株配当 '+fmt(dv.dpsNext,1)+'(配当ページ)</span>'); }
+    setField('dps0',String(dv.dps0)); chips.push('<span class="chip ok">実績1株配当 '+fmt(dv.dps0,1)+'</span>');
+    if(ck.block.dgr){ ['dg3','dg5','dg10'].forEach(function(k){ setField(k,''); }); chips.push('<span class="chip miss">増配率(検算が合わず入力せず)</span>'); }
+    else { [3,5,10].forEach(function(nn){ var g=dv.g[nn]; if(g!==null){ setField('dg'+nn,String(g)); } }); chips.push('<span class="chip ok">増配率 3年'+fmt(dv.g[3],1)+'% / 5年'+fmt(dv.g[5],1)+'% / 10年'+fmt(dv.g[10],1)+'%</span>'); }
+    if(dv.divTotal0!=null){
+      if(ck.block.divTotal){ chips.push('<span class="chip miss">配当総額(検算が合わず入力せず)</span>'); }
+      else { setField('divTotal',String(dv.divTotal0)); S._divEst=false; chips.push('<span class="chip ok">配当金総額 '+fmt(dv.divTotal0)+'('+esc(String(dv.divTotalPeriod).replace(/^(\d{4})(\d{2})$/,'$1/$2'))+'期の実額)</span>'); }
+    }
+  } else if(r.dps0>0){ setField('dps0',String(r.dps0)); chips.push('<span class="chip ok">実績1株配当 約'+fmt(r.dps0,1)+'(実績利回りから逆算)</span>'); }
+  else if(r.dpsFromYield && r.dpsAct!=null && !S.dps0){ setField('dps0',String(r.dpsAct)); }
+  if(!r.industry && r.sectorText && !S.industry) chips.push('<span class="chip miss">業種「'+esc(r.sectorText)+'」は一覧にありません。手で選んでください</span>');
+  if(r.industry && !S.industry){ setField('industry',r.industry); chips.push('<span class="chip ok">業種 '+esc(r.industry)+'</span>'); }
+  $('#pasteChips').innerHTML=chips.join('');
+  // 4) 検算の結果(合わなかったもの・確かめられなかったもの)
+  Object.keys(ck.block).forEach(function(k){ if(warns.indexOf(ck.block[k])<0) warns.push(ck.block[k]); });
+  ck.warn.forEach(function(w){ warns.push(w); });
+  if(S._divEst) warns.push('配当金総額は「1株配当×株式数」の概算です。決算短信の実額があれば上書きしてください。');
+  ck.note.forEach(function(w){ warns.push(w); });
+  var okc = Object.keys(ck.verified).length;
+  var wb=$('#pasteWarn');
+  if(txt.trim()!=='' && (warns.length||okc)){
+    wb.hidden=false; wb.open=false;
+    var bad=Object.keys(ck.block).length||ck.warn.length;
+    $('#pasteWarnS').innerHTML=bad?'<b>検算: 要確認があります(押すと開きます)</b>':'<b>検算: 問題なし(押すと開きます)</b>';
+    $('#pasteWarnB').innerHTML='<ul>'+warns.map(function(w){return '<li>'+esc(w)+'</li>'}).join('')+'</ul>'+(okc?'<div class="sub" style="margin-top:6px">検算に通った項目: '+Object.keys(ck.verified).map(function(k){return {op:'営業利益の列位置',eps:'予想EPS',dps:'予想1株配当',bps:'実績BPS',dgr:'増配率',divTotal:'配当総額'}[k]||k;}).join('、')+(cf.found&&cf.sum0?'、営業CF':'')+'</div>':'');
+  } else { wb.hidden=true; $('#pasteWarnB').innerHTML=''; }
+  $('#pasteHint').textContent = (txt.trim()===''?'まとめて貼るだけでOK。他の項目が混ざっていても、必要な分だけ拾います。数値は直接直せます。':
+    '取り込み: '+(dv.found&&!r.__any?'配当ページ':'指標一覧 '+n+'/12')+(dv.found&&r.__any?'、配当ページ':'')+(pf.found?'、業績 '+np+'/4':'')+(cf.found?'、営業CF '+nc+'/2':'')+(n&&n<12?'。見つからない項目は0点扱いです。':'。'));
+  S._incCapped = r.incCapped;
+  recalc();
+});
+
+/* ---------- 計算・表示 ---------- */
+function recalc(){
+  var r = E.evaluate(S);
+  cur = r;
+  $('#incHint').textContent = (S._incCapped ? '連続増配は「10期以上」が配点の上限です(上書きは不要です)。' : '');
+  renderResult(r);
+}
+
+function bar(it){
+  var p=it.pts, cls='', w=0;
+  if(p>0){ w = it.max>0 ? Math.min(100, p/it.max*100) : 0; }
+  else if(p<0){ cls='negbar'; w = it.min<0 ? Math.min(100, p/it.min*100) : 0; }
+  return '<div class="bar '+cls+'"><i style="width:'+w+'%"></i></div>';
+}
+function ptsHtml(p){ return '<span class="pts '+(p<0?'neg':(p===0?'zero':''))+'">'+(p>0?'+':'')+p+'</span>'; }
+function rawText(it){
+  if(it.raw===null||it.raw===undefined) return '未入力';
+  var u={per:'倍',pbr:'倍',roe:'%',roa:'%',eq:'%',debt:'%',yield:'%',payout:'%',inc:'期',profit:'期',inc10:'回',dec10:'回'}[it.key]||'';
+  return fmt(it.raw,2).replace(/\.?0+$/,'')+u;
+}
+
+function updateTopSave(ok,r){
+  var b=$('#topSave'); if(!b) return;
+  b.disabled=!ok; $('#topSaveT').textContent = ok&&r ? ('保存 '+r.total+'点') : '保存';
+  b.title = ok ? 'この評価を記録に保存' : '保存には、銘柄コード・業種・現在株価が必要です';
+}
+$('#topSave').addEventListener('click',function(){ if(!this.disabled) saveRecord(); });
+function renderResult(r){
+  var el=$('#result');
+  if(!r.ok){ updateTopSave(false,null); el.innerHTML='<div class="empty" style="padding:30px 0">業種を選ぶと、ここに評価結果が出ます。</div>'; return; }
+  var vc=jclass(r.verdict), ac=jclass(r.action);
+  var min=-10,max=45,pos=function(x){return Math.max(0,Math.min(100,(x-min)/(max-min)*100))};
+  var h='';
+  h+='<div class="verdict-row"><div class="score num">'+r.total+'<small>点</small></div><div><span class="vbadge '+vc+'">'+esc(r.verdict)+'</span><div class="sub" style="margin-top:6px">旧 '+r.old+' ＋ 追加 '+(r.adj>0?'+':'')+r.adj+'</div></div></div>';
+  h+='<div class="gauge" style="--p18:'+pos(18)+'%;--p23:'+pos(23)+'%"><div class="mk" style="left:'+pos(r.total)+'%"></div></div>';
+  h+='<div class="gauge-l"><span style="left:'+pos(18)+'%">18 監視</span><span style="left:'+pos(23)+'%">23 買い</span></div>';
+  h+='<div class="action '+ac+'"><span class="sub" style="color:inherit">行動判定</span><b>'+esc(r.action)+'</b></div>';
+
+  // 買付基準額
+  h+='<div class="price"><h3>買付基準額</h3>';
+  if(r.D5!==null && r.D5>0){
+    h+='<div class="pbig"><span class="v num">'+fmt(r.buyBase)+'</span><span class="u">円まで買い(業種平均PER/PBR換算)</span></div>';
+    var D=r.D5, px=r.price, lo=Math.max(D*0.5, Math.min(D*0.9, px||D)*0.96), hi=Math.min(D*2, Math.max(D*1.15, px||D)*1.04);
+    var P=function(x){return Math.max(0,Math.min(100,(x-lo)/(hi-lo)*100))};
+    var a=P(D), b=P(D*1.05);
+    h+='<div class="scale"><i class="z1" style="width:'+a+'%"></i><i class="z2" style="width:'+(b-a)+'%"></i><i class="z3" style="width:'+(100-b)+'%"></i>';
+    if(px){ var pp=P(px); h+='<span class="now" style="left:'+pp+'%">'+(px>hi?'株価 '+fmt(px)+' →':'株価 '+fmt(px))+'</span>'; }
+    h+='<span class="tk" style="left:'+a+'%">'+fmt(r.buyBase)+'</span><span class="tk" style="left:'+Math.min(b+ (b-a<12?8:0),97)+'%;margin-top:'+(b-a<12?'13px':'0')+'">'+fmt(r.splitLimit)+'</span></div>';
+    var diff = px ? ((px/D-1)*100) : null;
+    h+='<div class="kv"><span>買い場の上限</span><span class="num">'+fmt(r.buyBase)+' 円</span><span>分割で買える上限(+5%)</span><span class="num">'+fmt(r.splitLimit)+' 円</span><span>参考の下値目安(-5%)</span><span class="num">'+fmt(r.floorRef)+' 円</span>'+
+      '<span>現在株価との差</span><span class="num">'+(diff===null?'-':(diff>0?'基準より '+fmt(diff,1)+'% 高い':'基準より '+fmt(-diff,1)+'% 安い'))+'</span></div>';
+  } else {
+    h+='<div class="sub">購入基準を出せません(株価・予想PER・PBRを確認してください)</div>';
+  }
+  h+='</div>';
+
+  // 参考指標(点数に入らない)
+  var rf=E.refIndicators(S);
+  h+='<div class="bk"><h3><span>参考指標(点数には入りません)</span><span></span></h3>';
+  h+='<div class="kv"><span>ミックス係数(PER×PBR)</span><span class="num">'+(rf.mix===null?'-':fmt(rf.mix,1)+(rf.mix<=5?'  5以下で魅力的':''))+'</span>'+
+     '<span>簡易理論株価(BPS+予想EPS×10)</span><span class="num">'+(rf.theory===null?'-':fmt(rf.theory)+' 円')+'</span>'+
+     '<span>今期の予想増配率(予想配当÷実績配当)</span><span class="num">'+(rf.dgNext===null?'-':(rf.dgNext>0?'+':'')+fmt(rf.dgNext,1)+'%')+'</span>'+
+     '<span>増配率 年平均(3年/5年/10年)</span><span class="num">'+(rf.dg3===null&&rf.dg5===null&&rf.dg10===null?'-':[rf.dg3,rf.dg5,rf.dg10].map(function(x){return x===null?'-':fmt(x,1)+'%'}).join(' / '))+'</span>'+
+     '<span>安全域(理論株価÷株価)</span><span class="num">'+(rf.safety===null?'-':fmt(rf.safety,1)+'倍'+(rf.safety>=3?'  3以上で魅力的':(rf.safety>=2?'  2以上で合格':'')))+'</span></div>';
+  h+='<div class="sub" style="margin-top:4px">動画「えすふぁみ」の見方と増配率。利益が大きく変動する銘柄では理論株価がぶれます。</div>'+(rf.dg3===null&&rf.dg5===null&&rf.dg10===null?(String(r.verdict).indexOf('買い')===0?'<div class="warn" style="margin-top:8px"><b>買い判定です。</b>配当ページ(「配当詳細を見る」)も貼ると、3年・5年・10年の増配率が入ります。</div>':'<div class="sub">3年・5年・10年の増配率は、買い判定になったら配当ページを貼って確認します。</div>'):'')+'</div>';
+  // 内訳
+  h+='<div class="bk"><h3><span>旧スコアの内訳(13項目)</span><span>'+r.old+'点</span></h3>';
+  r.items.forEach(function(it){
+    var lab=esc(it.label);
+    if(it.key==='perpbr' && r.D7) lab+='<em>'+esc(r.D7)+'</em>';
+    h+='<div class="ir"><div class="lab">'+lab+'<em class="num">'+(it.key==='perpbr'?'':esc(rawText(it)))+'</em></div>'+bar(it)+ptsHtml(it.pts)+'</div>';
+  });
+  h+='<div class="sub" style="margin-top:4px">業界平均との比較: <b>'+esc(r.valuation)+'</b></div></div>';
+  h+='<div class="bk"><h3><span>追加評価</span><span>'+(r.adj>0?'+':'')+r.adj+'点</span></h3>';
+  r.extra.forEach(function(it){
+    var val = it.raw===null? '未入力' : (it.key==='b3' ? '基本点 '+it.raw : fmt(it.raw,1)+'%');
+    h+='<div class="ir"><div class="lab">'+esc(it.label)+'<em>'+esc(val)+(it.note?' / '+esc(it.note):'')+'</em></div>'+bar(it)+ptsHtml(it.pts)+'</div>';
+  });
+  h+='</div>';
+  if(r.warn.length){ h+='<div class="warn"><b>要確認</b><ul>'+r.warn.map(function(w){return '<li>'+esc(w)+'</li>'}).join('')+'</ul></div>'; }
+
+  // 保存
+  var okSave = !!(S.code && S.industry && r.price>0);
+  h+='<div class="btnrow"><button class="btn primary" id="saveBtn" '+(okSave?'':'disabled')+'><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v6h7V3M8 21v-7h8v7"/></svg>この評価を記録に保存</button></div>';
+  h+='<div class="btnrow"><button class="btn ghost sm" id="newBtn">新しい銘柄を評価する</button></div>';
+  if(!okSave) h+='<p class="hint">保存には、銘柄コード・業種・現在株価が必要です。</p>';
+  el.innerHTML=h;
+  var sb=$('#saveBtn'); if(sb) sb.addEventListener('click',saveRecord);
+  updateTopSave(okSave,r);
+  var nb=$('#newBtn'); if(nb) nb.addEventListener('click',resetForm);
+}
+
+function resetForm(){
+  S={date:today()};
+  $$('[data-k]').forEach(function(el){ el.value=''; });
+  $('#date').value=today(); $('#paste').value=''; $('#pasteChips').innerHTML=''; $('#pasteWarn').hidden=true; $('#pasteHint').textContent='まとめて貼るだけでOK。他の項目が混ざっていても、必要な分だけ拾います。数値は直接直せます。';
+  S.date=today(); recalc(); window.scrollTo(0,0);
+}
+
+/* ---------- 保存 ---------- */
+function buildRecord(){
+  var r=cur, v=r.vals, rf=E.refIndicators(S);
+  var memo=[]; if(r.D7 && r.D7.indexOf('疑い')>=0) memo.push(r.D7+'。');
+  if(S.b3note) memo.push('配当方針の根拠: '+S.b3note);
+  if(S.memo) memo.push(S.memo);
+  var code=String(S.code).trim(); var codeVal=/^\d+$/.test(code)?Number(code):code;
+  return {
+    '評価日':S.date||today(),'銘柄コード':codeVal,'銘柄名':S.name||'','業種':S.industry,'質的評価':r.verdict,'行動判定':r.action,
+    '現在株価':r.price,'購入基準':r.buyBase,'旧スコア':r.old,'追加調整':r.adj,'最終スコア':r.total,'配当利回り':v.B8,'配当性向':v.B12,
+    '連続増配':v.B13,'10年増配':v.B16,'10年減配':v.B17,'メモ':memo.join(' '),'割安度':r.valuation,'自己資本':v.B10,'有利子':v.B11,
+    'ROE':v.B9,'ROA':v.B15,'黒字年数':v.B14,'優待':S.yutai||'','優待の内容':S.yutaiNote||'','予想配当性向':v.pb===null?null:E.round(v.pb,1),
+    '営業利益前期比':v.opChg===null?null:E.round(v.opChg,1),
+    'ミックス係数':rf.mix,'簡易理論株価':rf.theory,'安全域':rf.safety,
+    '実績1株配当':(parseFloat(S.dps0)>0?parseFloat(S.dps0):null),'予想増配率':rf.dgNext,'増配率3年':rf.dg3,'増配率5年':rf.dg5,'増配率10年':rf.dg10,
+    '配当方針点':(S.b3base===''||S.b3base===undefined)?null:Number(S.b3base),'配当方針条件':S.b3cond||'','配当方針の根拠':S.b3note||'','個別メモ':S.memo||'',
+    '推移':(S.series&&(S.series.perf||S.series.cf||S.series.div))?JSON.stringify(S.series):'',
+    '内訳':JSON.stringify(r.items.concat(r.extra).map(function(it){ return [it.key,(it.raw===undefined?null:it.raw),it.pts]; }))
+  };
+}
+/* ---------- スマホ用: 未送信の記録(スマホ内に保存→PCへ送る) ---------- */
+var PEND='kabu_pending_v1', pending=[];
+function keyOf(r){ return String(r['銘柄コード'])+'|'+String(r['評価日']).slice(0,10); }
+function isPending(r){ var k=keyOf(r); return pending.some(function(p){ return keyOf(p)===k; }); }
+function savePending(){ try{ localStorage.setItem(PEND,JSON.stringify(pending)); }catch(e){} updateSend(); }
+function updateSend(){ var b=$('#sendBtn'); if(b) b.textContent='PCに送る('+pending.length+')'; }
+function store(rec){
+  if(canWrite||CLOUD) return persist();
+  var k=keyOf(rec), done=false;
+  for(var i=0;i<pending.length;i++){ if(keyOf(pending[i])===k){ pending[i]=rec; done=true; break; } }
+  if(!done) pending.unshift(rec);
+  savePending();
+  return Promise.resolve('phone');
+}
+function saveRecord(){
+  if(!cur||!cur.ok) return;
+  if(dirHandle&&!dirOK){ if(!asking) askCount=0; askPerm().then(function(){ doSave(); }); return; }
+  doSave();
+}
+function doSave(){
+  var rec=buildRecord(), replaced=false;
+  for(var i=0;i<db.records.length;i++){
+    var o=db.records[i];
+    if(String(o['銘柄コード'])===String(rec['銘柄コード']) && String(o['評価日']).slice(0,10)===rec['評価日']){ db.records[i]=rec; replaced=true; break; }
+  }
+  if(!replaced) db.records.unshift(rec);
+  store(rec).then(function(mode){
+    var m=(replaced?'上書き保存しました':'保存しました')+'：'+rec['銘柄コード']+' '+rec['銘柄名'];
+    if(mode==='cloud') m+='(PCとスマホの両方に反映されます)';
+    else if(mode==='phone') m+='(スマホ内に保存。PCへは記録タブの「PCに送る」から)';
+    else if(mode==='file') m+='(records.jsonを更新。スマホへは記録タブの「スマホへの公開手順」を見て公開)';
+    else m+='(このブラウザ内のみ。右上の保存先を接続するとスマホ用に反映できます)';
+    toast(m,5200); renderList(); afterSave(rec); resetForm();
+  });
+}
+
+/* ---------- 永続化(records.json / ブラウザ内) ---------- */
+function idb(){ return new Promise(function(res,rej){ var q=indexedDB.open('kabu-app',1); q.onupgradeneeded=function(){q.result.createObjectStore('kv')}; q.onsuccess=function(){res(q.result)}; q.onerror=function(){rej(q.error)}; }); }
+function idbGet(k){ return idb().then(function(d){ return new Promise(function(res){ var r=d.transaction('kv').objectStore('kv').get(k); r.onsuccess=function(){res(r.result)}; r.onerror=function(){res(null)}; }); }); }
+function idbSet(k,v){ return idb().then(function(d){ return new Promise(function(res){ var t=d.transaction('kv','readwrite'); t.objectStore('kv').put(v,k); t.oncomplete=function(){res()}; }); }); }
+function perm(h,write){ var o={mode:write?'readwrite':'read'}; return h.queryPermission(o).then(function(p){ return p==='granted'?true:false; }); }
+function mergeRecs(j){            // 保存先にあって画面側にない記録を足す(記録が減らないように)
+  var have={}, n=0; db.records.forEach(function(r){ have[keyOf(r)]=1; });
+  (j&&j.records||[]).forEach(function(r){ if(!have[keyOf(r)]){ db.records.push(r); have[keyOf(r)]=1; n++; } });
+  if(n) db.records.sort(function(a,b){ return String(b['評価日']).slice(0,10).localeCompare(String(a['評価日']).slice(0,10)); });
+  return n;
+}
+function persist(dropOne){
+  db.updated=new Date().toISOString();
+  if(CLOUD) return cloudPersist();
+  if(dirHandle && dirOK){
+    // 書き込む前に保存先の現在の中身を読み、画面側に無い記録は取り込んでから書く(古い画面で上書きして消さない)。削除操作のときだけ1件減ってよい
+    return dirHandle.getFileHandle('records.json',{create:true}).then(function(fh){ return fh.getFile(); }).then(function(f){ return f.text(); })
+      .then(function(t){ var j=null; try{ j=JSON.parse(t); }catch(e){} var n=0;
+        if(j&&j.records&&!dropOne) n=mergeRecs(j);
+        if(n) setTimeout(function(){ toast('保存先にあった記録 '+n+' 件を取り込んで残しました'); },300); },function(){})
+      .then(function(){ try{ localStorage.setItem(LS,JSON.stringify(db)); }catch(e){}
+        return dirHandle.getFileHandle('records.json',{create:true}); })
+      .then(function(fh){ return fh.createWritable(); })
+      .then(function(w){ return w.write(JSON.stringify(db,null,1)).then(function(){return w.close()}); })
+      .then(function(){return 'file'}).catch(function(){ dirOK=false; updateSync(); return 'local'; });
+  }
+  try{ localStorage.setItem(LS,JSON.stringify(db)); }catch(e){}
+  return Promise.resolve('local');
+}
+function newer(a,b){ if(!b) return a; if(!a) return b; return (a.updated||'')>=(b.updated||'')?a:b; }
+function loadAll(){
+  var cand=[];
+  if(canWrite){ try{ var l=JSON.parse(localStorage.getItem(LS)||'null'); if(l) cand.push(l); }catch(e){} }
+  var p1=fetch('records.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).catch(function(){return null}).then(function(j){ if(j) cand.push(j); });
+  var p2=canWrite ? idbGet('dir').then(function(h){
+      if(!h) return; dirHandle=h; return perm(h,true).then(function(ok){ dirOK=ok; if(!ok) return;
+        return h.getFileHandle('records.json').then(function(fh){return fh.getFile()}).then(function(f){return f.text()}).then(function(t){ cand.push(JSON.parse(t)); }).catch(function(){}); });
+    }).catch(function(){}) : Promise.resolve();
+  function lim(p,ms){ return Promise.race([p,new Promise(function(res){setTimeout(res,ms)})]); }
+  return Promise.all([lim(p1,5000),lim(p2,2500)]).then(function(){
+    var best=null; cand.forEach(function(c){ if(c&&c.records) best=newer(best,c); });
+    if(best) db=best;
+    if(!canWrite){                                   // スマホ: 公開済みの記録 + この端末の未送信分
+      try{ pending=JSON.parse(localStorage.getItem(PEND)||'[]')||[]; }catch(e){ pending=[]; }
+      var pk={}; db.records.forEach(function(r){ pk[keyOf(r)]=1; });
+      pending=pending.filter(function(p){ return !pk[keyOf(p)]; });      // PCに取り込み済み(公開済み)の分は自動で外す
+      savePending();
+      db.records=pending.concat(db.records);
+    }
+  });
+}
+function updateSync(){
+  var b=$('#syncBtn'); if(!b) return;
+  if(!canWrite){ b.textContent='閲覧専用'; b.className='sync only-pc'; return; }
+  var w=CLOUD?'控え':'保存先';
+  if(dirHandle && dirOK){ b.textContent=w+': 接続済み'; b.className='sync ok only-pc'; b.style.background=''; b.style.color=''; }
+  else if(dirHandle){ b.textContent=w+': 未接続(押して再接続)'; b.className='sync only-pc'; b.style.background='#c0504d'; b.style.color='#fff'; }
+  else { b.textContent=w+(CLOUD?'の保存先を選ぶ':'を選ぶ'); b.className='sync only-pc'; }
+}
+// 開き直した直後は書き込み許可が切れていることがある。クリック・キー入力・貼り付けのたびに、許可されるまで自動で許可を求める(3回まで)
+var askCount=0, asking=false, askP=null;
+function askPerm(){
+  if(asking&&askP) return askP;
+  if(!dirHandle||dirOK||askCount>=3) return Promise.resolve(dirOK);
+  asking=true; askCount++;
+  askP=dirHandle.requestPermission({mode:'readwrite'}).then(function(p){ asking=false; dirOK=(p==='granted'); updateSync(); if(dirOK){ toast('保存先に再接続しました'); if(CLOUD) backupSoon(); } return dirOK; },function(){ asking=false; return false; });
+}
+['pointerdown','keydown','paste'].forEach(function(ev){
+  document.addEventListener(ev,function(e){ if(e.target.closest&&e.target.closest('#syncBtn')) return; try{ askPerm(); }catch(err){ asking=false; } },true);
+});
+$('#syncBtn').addEventListener('click',function(){
+  if(!canWrite){ toast('このブラウザでは閲覧専用です。評価はPCのChrome/Edgeで行います。'); return; }
+  if(dirHandle && !dirOK){
+    var again=function(why){ dirHandle=null; dirOK=false; updateSync(); toast('再接続できませんでした('+why+')。もう一度押して、「株」フォルダを選び直してください',9000); };
+    dirHandle.requestPermission({mode:'readwrite'}).then(function(p){ if(p!=='granted') return again('許可: '+p); dirOK=true; updateSync(); toast('保存先に再接続しました'); if(CLOUD) backupSoon(); }).catch(function(e){ again(e.name); });
+    return;
+  }
+  window.showDirectoryPicker({mode:'readwrite'}).then(function(h){
+    dirHandle=h; dirOK=true; return idbSet('dir',h).then(function(){
+      return h.getFileHandle('records.json').then(function(fh){return fh.getFile()}).then(function(f){return f.text()}).then(function(t){
+        if(CLOUD) return;   // クラウドが正本。控えのファイルから記録を戻さない
+        var j=JSON.parse(t); if(j&&j.records){ if(!db.records.length) db=j; else mergeRecs(j); }
+      }).catch(function(){});
+    }).then(function(){ return persist(); }).then(function(){ updateSync(); renderList(); toast('保存先を接続しました: '+h.name); });
+  }).catch(function(e){ if(e&&e.name!=='AbortError') toast('保存先を接続できませんでした('+e.name+': '+e.message+')',12000); });
+});
+
+/* ---------- クラウド(Googleログイン + Firestore)。firebase-config.js が null なら使わない ---------- */
+var CLOUD = !!window.KABU_FIREBASE;
+var known = new Map(), metaKnown = {}, serverSeen = false, migrating = false, bkTimer = null;
+function idOf(r){ return keyOf(r).replace('|','_').replace(/\//g,'-'); }
+function cloudFail(e){ console.error(e); toast(e&&e.code==='permission-denied'?'このアカウントには権限がありません。クラウドに保存できていません':'クラウドとの通信に失敗しました',6000); }
+// 前回クラウドと一致していた内容との差分だけを書く(他の端末の記録を古い画面で上書きしない)
+function cloudPersist(){
+  if(!serverSeen){ toast('クラウドの記録を読み込む前のため、保存できません。通信を確認して、もう一度保存してください',6000); return Promise.reject(new Error('not ready')); }
+  var now=new Map(); db.records.forEach(function(r){ now.set(idOf(r),JSON.stringify(r)); });
+  now.forEach(function(j,id){ if(known.get(id)!==j){ known.set(id,j); window.KabuCloud.put(id,j).catch(cloudFail); } });
+  Array.from(known.keys()).forEach(function(id){ if(!now.has(id)){ known.delete(id); window.KabuCloud.del(id).catch(cloudFail); } });
+  var ov=JSON.stringify(db.overrides||{});
+  if(metaKnown.overrides!==ov){ metaKnown.overrides=ov; window.KabuCloud.putMeta('overrides',ov).catch(cloudFail); }
+  cache(); backupSoon();
+  return Promise.resolve('cloud');
+}
+function cache(){ try{ localStorage.setItem(LS,JSON.stringify(db)); }catch(e){} }
+// 控え: PCで保存先を接続していれば records.json に自動で書く。件数が2件以上減るときは、前の内容を別名で残す
+function backupSoon(){ clearTimeout(bkTimer); bkTimer=setTimeout(backup,800); }
+function backup(){
+  sendTargets();
+  if(!canWrite||!dirHandle||!dirOK||!serverSeen||!db.records.length) return;
+  function write(name,text){ return dirHandle.getFileHandle(name,{create:true}).then(function(fh){ return fh.createWritable(); }).then(function(w){ return w.write(text).then(function(){ return w.close(); }); }); }
+  dirHandle.getFileHandle('records.json',{create:true}).then(function(fh){ return fh.getFile(); }).then(function(f){ return f.text(); }).then(function(t){
+    var old=null; try{ old=JSON.parse(t); }catch(e){}
+    var keep = old&&old.records&&old.records.length>db.records.length+1;
+    return (keep?write('records_減る前の控え_'+today()+'.json',t):Promise.resolve()).then(function(){ return write('records.json',JSON.stringify(db,null,1)); });
+  }).catch(function(e){ dirOK=false; updateSync(); toast('控えを書き出せませんでした('+e.name+': '+e.message+')',12000); });
+}
+function redraw(){ refreshQueue(); renderList(); if(!$('#view-list').hidden) renderTargets(); }
+function onCloudRecords(m,fromCache){
+  if(!serverSeen){
+    if(fromCache && !m.size) return;                 // 圏外で手元にも無い: 画面の内容はそのまま
+    if(!fromCache && !m.size && db.records.length){  // クラウドが空: この端末の記録を移す(PCのみ・1回だけ)
+      if(!canWrite){ toast('先にPCでログインして、記録をクラウドに移してください',8000); return; }   // スマホからは移さない
+      else {
+        if(migrating) return;
+        if(!confirm('クラウドにまだ記録がありません。\nこの端末の記録 '+db.records.length+' 件をアップロードしますか?\n(件数がいつもより少ないときはキャンセルしてください)')){ toast('アップロードしませんでした。再読み込みすると、もう一度確認します',6000); migrating=true; return; }
+        migrating=true; serverSeen=true; known=new Map(); cloudPersist(); toast(db.records.length+'件をクラウドに移しました',6000); redraw(); return;
+      }
+    }
+    serverSeen=true;
+  }
+  // 中身が変わらない記録は同じオブジェクトを使い続ける(開いている詳細画面が崩れないように)
+  var old={}; db.records.forEach(function(r){ old[idOf(r)]=r; });
+  var list=[]; m.forEach(function(j,id){ var o=old[id]; if(o&&JSON.stringify(o)===j) list.push(o); else { try{ list.push(JSON.parse(j)); }catch(e){} } });
+  known=new Map(m);
+  list.sort(function(a,b){ return String(b['評価日']).slice(0,10).localeCompare(String(a['評価日']).slice(0,10)); });
+  db.records=list; if(!fromCache) db.updated=new Date().toISOString();
+  // スマホに残っていた未送信分は、クラウドに無ければ送る
+  if(!fromCache && pending.length){
+    var rest=pending.filter(function(p){ return !known.has(idOf(p)); }); pending=[]; savePending();
+    if(rest.length){ db.records=rest.concat(db.records); cloudPersist(); toast('この端末の未送信 '+rest.length+'件 をクラウドに送りました',6000); }
+  }
+  cache(); redraw(); backupSoon();
+}
+function onCloudMeta(name,j,fromCache){
+  if(name==='overrides'){
+    if(j!==null){ metaKnown.overrides=j; try{ OV=JSON.parse(j)||{}; db.overrides=OV; localStorage.setItem(OVK,JSON.stringify(OV)); }catch(e){} redraw(); }
+  } else {
+    if(j!==null){ needTargets=false; try{ TG=JSON.parse(j)||[]; }catch(e){} redraw(); }
+    else if(!fromCache && canWrite){ needTargets=true; sendTargets(); }
+  }
+}
+// クラウドに評価リストが無いとき: 手元にあれば送る。無ければ保存先フォルダの targets.json から読んで送る
+var needTargets=false;
+function sendTargets(){
+  if(!needTargets) return;
+  function send(){ needTargets=false; window.KabuCloud.putMeta('targets',JSON.stringify(TG)).catch(cloudFail); redraw(); }
+  if(TG.length) return send();
+  if(!dirHandle||!dirOK) return;
+  dirHandle.getFileHandle('targets.json').then(function(fh){ return fh.getFile(); }).then(function(f){ return f.text(); })
+    .then(function(t){ var j=JSON.parse(t); if(needTargets&&j.targets&&j.targets.length){ TG=j.targets; send(); } }).catch(function(){});
+}
+function gate(msg,btn){ $('#gate').hidden=false; $('#gateMsg').textContent=msg; $('#gateBtn').hidden=!btn; }
+function startCloud(){
+  gate('読み込んでいます…',false);
+  $('#pubBtn').hidden=true; $('#sendBtn').hidden=true; $('#sendBtn').classList.remove('only-phone');
+  window.addEventListener('kabucloud-failed',function(){ gate('ログインの準備ができませんでした。通信を確認して、再読み込みしてください。',false); });
+  function go(){
+    var C=window.KabuCloud;
+    $('#gateBtn').onclick=function(){ C.login().catch(function(){ toast('ログインできませんでした'); }); };
+    $('#outBtn').onclick=function(){ if(confirm('ログアウトしますか?')) C.logout().then(function(){ try{ localStorage.removeItem(LS); }catch(e){} location.reload(); }); };
+    C.onUser(function(u){
+      if(!u){ C.stop(); serverSeen=false; gate('記録は非公開です。登録したGoogleアカウントでログインしてください。',true); return; }
+      gate('記録を読み込んでいます…',false);
+      C.watch({
+        records:function(m,c){ $('#gate').hidden=true; $('#outBtn').hidden=false; onCloudRecords(m,c); },
+        meta:onCloudMeta,
+        error:function(e){
+          C.stop(); serverSeen=false;
+          if(e&&e.code==='permission-denied'){ gate((u.email||'')+' は利用者として登録されていません。別のアカウントでログインし直してください。',true); $('#gateBtn').onclick=function(){ C.logout().then(function(){ return C.login(); }).catch(function(){}); }; }
+          else gate('記録を読み込めませんでした。再読み込みしてください。',false);
+        }
+      });
+    });
+  }
+  if(window.KabuCloud) go(); else window.addEventListener('kabucloud-ready',go);
+}
+
+/* ---------- 記録一覧(銘柄ごとに最新だけ表示。過去は詳細の日付タブ) ---------- */
+var F={judge:'all',p2:false,q:'',sort:'score',period:null};   // period: null=今期、'all'=すべて、または期の開始日(例 2026-12-01)
+// 行動判定での分類: 買い / 監視 / 株価待ち(点数は買い・監視だが株価が購入基準より高い) / 見送り / その他(購入基準なしなど)
+function judgeOf(r){
+  var v=String(r['行動判定']||''), q=String(r['質的評価']||'');
+  if(v.indexOf('買い')===0) return '買い';
+  if(v.indexOf('監視')===0) return '監視';
+  if(v.indexOf('見送り')===0) return (v.indexOf('株価待ち')>=0||q.indexOf('買い')===0||q.indexOf('監視')===0)?'株価待ち':'見送り';
+  return 'その他';
+}
+function actLabel(r){ var v=String(r['行動判定']||''); return (judgeOf(r)==='株価待ち'&&v==='見送り')?'見送り（株価待ち）':v; }
+function cheapness(r){ var p=Number(r['現在株価']), b=Number(r['購入基準']); return (p>0&&b>0)? p/b : 99; }
+function groups(){
+  var m={}; db.records.forEach(function(r){ var k=String(r['銘柄コード']); (m[k]=m[k]||[]).push(r); });
+  Object.keys(m).forEach(function(k){ m[k].sort(function(a,b){ return String(b['評価日']).localeCompare(String(a['評価日'])); }); });
+  return m;
+}
+function periodOf(r){ return E.roundStart(String(r['評価日']).slice(0,10)); }
+function periodLabel(st){ var y=Number(st.slice(0,4)); return st.slice(5)==='12-01' ? y+'年12月〜'+(y+1)+'年5月' : y+'年6月〜11月'; }
+function upTo(grp,r){ var d=String(r['評価日']); return grp.filter(function(x){ return String(x['評価日'])<=d; }); }   // その評価の時点までの履歴(新しい順)
+function periodPick(code){ return groups()[code].filter(function(x){ return periodOf(x)===F.period; })[0]||null; }
+function isPass2(k,grp,noQ){
+  var p2=grp.length>1&&String(grp[0]['行動判定']).indexOf('見送り')===0&&String(grp[1]['行動判定']).indexOf('見送り')===0;
+  if(!p2&&Q&&!noQ){ Q.list.forEach(function(x){ if(x.c===k&&x.ruleRest) p2=true; }); }
+  return p2;
+}
+function dlabel(r,grp){
+  var d=String(r['評価日']).slice(0,10), yymm=d.slice(2,4)+d.slice(5,7);
+  var dup=grp.some(function(o){ return o!==r && String(o['評価日']).slice(0,7)===d.slice(0,7); });
+  return yymm+(dup?'-'+d.slice(8,10):'');
+}
+function renderList(){
+  var g=groups(), cur=E.roundStart(today());
+  // 期のタブ(記録がある期と今期)。既定は今期、今期に記録がなければ「すべて」
+  var ps={}; ps[cur]=0; db.records.forEach(function(r){ var st=periodOf(r); ps[st]=(ps[st]||0)+1; });
+  var plist=Object.keys(ps).sort().reverse();
+  if(F.period===null) F.period=ps[cur]>0?cur:'all';
+  if(F.period!=='all' && !ps[F.period]) F.period='all';
+  var pseg=$('#fPeriod');
+  pseg.innerHTML='<button data-p="all" aria-pressed="'+(F.period==='all')+'">すべて</button>'+plist.map(function(st){ return '<button data-p="'+st+'" aria-pressed="'+(F.period===st)+'">'+esc(periodLabel(st))+(st===cur?'(今期)':'')+'<span class="n">'+ps[st]+'</span></button>'; }).join('');
+  $$('button',pseg).forEach(function(b){ b.addEventListener('click',function(){ F.period=b.dataset.p; renderList(); }); });
+  // 各銘柄について、選んだ期の中で最新の評価を表示する
+  var recs=[]; Object.keys(g).forEach(function(k){ var r=F.period==='all'?g[k][0]:g[k].filter(function(x){ return periodOf(x)===F.period; })[0]; if(r) recs.push(r); });
+  var cnt={all:recs.length,'買い':0,'監視':0,'株価待ち':0,'見送り':0,'その他':0};
+  recs.forEach(function(r){ cnt[judgeOf(r)]++; });
+  var seg=$('#fJudge'), defs=[['all','すべて',''],['買い','買い','buy'],['監視','監視','watch'],['株価待ち','株価待ち',''],['見送り','見送り','pass']];
+  if(cnt['その他']) defs.push(['その他','その他','']);
+  seg.innerHTML=defs.map(function(d){ return '<button class="'+d[2]+'" data-j="'+d[0]+'" aria-pressed="'+(F.judge===d[0])+'">'+d[1]+'<span class="n">'+cnt[d[0]]+'</span></button>'; }).join('');
+  $$('button',seg).forEach(function(b){ b.addEventListener('click',function(){ F.judge=b.dataset.j; renderList(); }); });
+  var q=F.q.trim().toLowerCase();
+  var rows=recs.filter(function(r){
+    if(F.judge!=='all' && judgeOf(r)!==F.judge) return false;
+    if(F.p2 && !isPass2(String(r['銘柄コード']),upTo(g[String(r['銘柄コード'])],r),r!==g[String(r['銘柄コード'])][0])) return false;
+    if(q && (String(r['銘柄コード'])+' '+String(r['銘柄名'])).toLowerCase().indexOf(q)<0) return false;
+    return true;
+  });
+  rows.sort(function(a,b){
+    if(F.sort==='score') return (Number(b['最終スコア'])||-99)-(Number(a['最終スコア'])||-99);
+    if(F.sort==='date') return String(b['評価日']).localeCompare(String(a['評価日']));
+    if(F.sort==='safety') return (Number(b['安全域'])||-99)-(Number(a['安全域'])||-99);
+    if(F.sort==='code') return String(a['銘柄コード']).localeCompare(String(b['銘柄コード']),undefined,{numeric:true});
+    return cheapness(a)-cheapness(b);
+  });
+  var L=$('#list');
+  L.innerHTML=rows.map(function(r){
+    var k=String(r['銘柄コード']), grp=upTo(g[k],r);
+    var jc=jclass(r['質的評価']), ac=jclass(r['行動判定']);
+    var p=Number(r['現在株価']), b=Number(r['購入基準']);
+    var gap=(p>0&&b>0)? ((p/b-1)*100):null;
+    var gapT=gap===null?'':(gap>0?'基準より'+fmt(gap,0)+'%高い':'基準より'+fmt(-gap,0)+'%安い');
+    var hist='';
+    if(grp.length>1){
+      var pv=grp[1], ds=Number(r['最終スコア'])-Number(pv['最終スコア']);
+      hist='<div class="px" style="margin-top:4px"><span class="mini" style="background:var(--soft);color:var(--sub)">評価'+grp.length+'回</span><span>前回 '+esc(dlabel(pv,grp))+' '+esc(pv['質的評価'])+' '+esc(pv['最終スコア'])+'点'+(isNaN(ds)?'':' → '+(ds>0?'+':'')+ds)+'</span></div>';
+    }
+    var p2=isPass2(k,grp,r!==g[k][0]);
+    return '<button class="rc" data-code="'+esc(k)+'"><div class="sc num '+jc+'">'+esc(r['最終スコア'])+'</div><div>'+
+      '<div class="nm">'+esc(r['銘柄名']||'(名称なし)')+'<small class="num">'+esc(r['銘柄コード'])+' / '+esc(r['業種'])+'</small></div>'+
+      '<div class="meta"><span class="mini '+ac+'">'+esc(actLabel(r))+'</span>'+(p2?'<span class="mini pass2">見送り2回以上</span>':'')+(isPending(r)?'<span class="mini" style="background:var(--watch-bg);color:var(--watch)">未送信</span>':'')+(r['優待']==='あり'?'<span class="mini" style="background:var(--soft);color:var(--sub)">優待あり</span>':'')+'</div>'+
+      '<div class="px num"><span>株価 <b>'+fmt(p)+'</b></span><span>基準 <b>'+(b>0?fmt(b):'-')+'</b></span>'+(gapT?'<span>'+gapT+'</span>':'')+'<span>利回り <b>'+(r['配当利回り']===null||r['配当利回り']===''?'-':fmt(r['配当利回り'],2)+'%')+'</b></span></div>'+
+      '<div class="px" style="margin-top:2px"><span>評価日 '+esc(String(r['評価日']).slice(0,10))+'</span></div>'+hist+'</div></button>';
+  }).join('');
+  $$('.rc',L).forEach(function(c){ c.addEventListener('click',function(){ openDetail(c.dataset.code, F.period==='all'?null:periodPick(c.dataset.code)); }); });
+  $('#empty').hidden = rows.length>0;
+  $('#recFoot').textContent = recs.length ? (rows.length+' / '+recs.length+' 銘柄を表示('+(F.period==='all'?'各銘柄の最新の評価':periodLabel(F.period)+'に評価した銘柄')+'。全'+db.records.length+'件'+(db.updated?'、更新 '+db.updated.slice(0,16).replace('T',' '):'')+')') : '';
+}
+$('#fP2').addEventListener('change',function(){F.p2=this.checked;renderList();});
+$('#fq').addEventListener('input',function(){F.q=this.value;renderList();});
+$('#fsort').addEventListener('change',function(){F.sort=this.value;renderList();});
+
+/* ---------- 銘柄の詳細(日付タブ・比較) ---------- */
+var D={code:null,sel:null,cmp:false,a:null,b:null};
+var CMP_SKIP={'内訳':1,'銘柄コード':1,'銘柄名':1,'メモ':1,'推移':1,'配当方針根拠':1};
+function openDetail(code,rec){
+  var g=groups()[code]; if(!g) return;
+  D.code=code; D.sel=(rec&&g.indexOf(rec)>=0)?rec:g[0]; D.cmp=false; D.a=g[1]||null; D.b=g[0];
+  renderDetail(); var d=$('#dlg'); if(!d.open) d.showModal();
+}
+function cell(r,c){ var v=r[c]; return v===null||v===undefined||v===''?'-':(c==='評価日'?String(v).slice(0,10):v); }
+/* ---------- 詳細画面のグラフ(手描きSVG) ---------- */
+function yl(ym){ return String(ym).slice(2,4)+'/'+String(ym).slice(4,6); }
+function okuTxt(v){ return fmt(Math.round(v/100)); }
+function barChart(title,pts,unit,note){
+  pts=pts.filter(function(x){ return x.v!==null&&x.v!==undefined&&!isNaN(x.v); }).slice(-10);
+  if(pts.length<2) return '';
+  var W=320,H=130,pl=6,pr=6,pt=18,pb=22, mx=0, mn=0;
+  pts.forEach(function(x){ if(x.v>mx) mx=x.v; if(x.v<mn) mn=x.v; });
+  if(mn<0){ H=144; pb=36; }   // マイナスの棒の数字が、下の日付と重ならないよう余白を取る
+  var rng=(mx-mn)||1, bw=(W-pl-pr)/pts.length, y0=pt+(H-pt-pb)*(mx/rng), svg='';
+  pts.forEach(function(x,i){
+    var h=Math.abs(x.v)/rng*(H-pt-pb), xx=pl+i*bw+bw*0.15, w=bw*0.7, y=x.v>=0?y0-h:y0;
+    var col=x.v<0?'#c0504d':(x.fc?'#a9c1ea':'#4a7bd0');
+    var lab=unit==='oku'?okuTxt(x.v):fmt(x.v,unit==='yen1'?1:0);
+    svg+='<rect x="'+xx.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+w.toFixed(1)+'" height="'+Math.max(h,0.5).toFixed(1)+'" fill="'+col+'" rx="2"/>'+
+      '<text x="'+(xx+w/2).toFixed(1)+'" y="'+(x.v>=0?y-3:y+h+10).toFixed(1)+'" font-size="'+(lab.length>=7?7.2:8.5)+'" text-anchor="middle" fill="currentColor">'+esc(lab)+'</text>'+
+      '<text x="'+(xx+w/2).toFixed(1)+'" y="'+(H-8)+'" font-size="8.5" text-anchor="middle" fill="#888">'+esc(x.l)+(x.fc?'予':'')+'</text>';
+  });
+  svg+='<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+y0.toFixed(1)+'" y2="'+y0.toFixed(1)+'" stroke="#bbb" stroke-width="0.7"/>';
+  return '<div class="chart"><div class="ct">'+esc(title)+'<span class="sub"> '+esc(unit==='oku'?'(億円)':'(円)')+(note?' '+esc(note):'')+'</span></div><svg viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="'+esc(title)+'">'+svg+'</svg></div>';
+}
+function lineChart(title,pts){
+  if(pts.length<2) return '';
+  var W=320,H=110,pl=24,pr=14,pt=14,pb=22, mx=Math.max.apply(null,pts.map(function(x){return x.v})), mn=Math.min.apply(null,pts.map(function(x){return x.v}));
+  mx=Math.max(mx,mn+1); var d='', dots='';
+  pts.forEach(function(x,i){ var xx=pl+(W-pl-pr)*(pts.length>1?i/(pts.length-1):0.5), y=pt+(H-pt-pb)*(1-(x.v-mn)/(mx-mn));
+    d+=(i?'L':'M')+xx.toFixed(1)+' '+y.toFixed(1); dots+='<circle cx="'+xx.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="3" fill="#4a7bd0"/><text x="'+xx.toFixed(1)+'" y="'+(y-6).toFixed(1)+'" font-size="9" text-anchor="middle" fill="currentColor">'+esc(x.v)+'</text><text x="'+xx.toFixed(1)+'" y="'+(H-7)+'" font-size="8.5" text-anchor="middle" fill="#888">'+esc(x.l)+'</text>'; });
+  return '<div class="chart"><div class="ct">'+esc(title)+'<span class="sub"> (点)</span></div><svg viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="'+esc(title)+'"><path d="'+d+'" fill="none" stroke="#4a7bd0" stroke-width="1.8"/>'+dots+'</svg></div>';
+}
+var PROF={op:1,kei:0,ni:0}, PCOL={op:'#c0504d',kei:'#2e9e6b',ni:'#e08a1e'}, PNAME={op:'営業利益',kei:'経常利益',ni:'当期利益'}, PIDX={op:3,kei:7,ni:4}, COMBO_P=null;
+function comboSvg(P){
+  var keys=['op','kei','ni'].filter(function(k){ return PROF[k]; });
+  var W=340,H=200,pl=34,pr=34,pt=26,pb=34, n=P.length, bw=(W-pl-pr)/n, ch=H-pt-pb;
+  var sm=Math.max.apply(null,P.map(function(x){return x[2]}));
+  var vals=[0]; keys.forEach(function(k){ P.forEach(function(x){ var v=x[PIDX[k]]; if(v!==null&&v!==undefined) vals.push(v); }); });
+  var oMax=Math.max.apply(null,vals), oMin=Math.min.apply(null,vals); if(oMax===oMin) oMax=oMin+1;
+  function ys(v){ return pt+ch*(1-v/(sm||1)); }
+  function yo(v){ return pt+ch*(1-(v-oMin)/(oMax-oMin)); }
+  var g='';
+  for(var k=0;k<=4;k++){ var yy=pt+ch*k/4;
+    g+='<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+yy.toFixed(1)+'" y2="'+yy.toFixed(1)+'" stroke="#e2e2e2" stroke-width="0.7"/>'+
+       '<text x="'+(pl-3)+'" y="'+(yy+3).toFixed(1)+'" font-size="8" text-anchor="end" fill="#555">'+esc(okuTxt(oMax-(oMax-oMin)*k/4))+'</text>'+
+       '<text x="'+(W-pr+3)+'" y="'+(yy+3).toFixed(1)+'" font-size="8" fill="#4a7bd0">'+esc(okuTxt(sm*(1-k/4)))+'</text>'; }
+  var bars='', xl='';
+  P.forEach(function(x,i){
+    var cx=pl+i*bw+bw/2, w=bw*0.56;
+    if(x[1]) bars+='<rect x="'+(pl+i*bw).toFixed(1)+'" y="'+pt+'" width="'+bw.toFixed(1)+'" height="'+ch+'" fill="#fdeaea"/>';
+    bars+='<rect x="'+(cx-w/2).toFixed(1)+'" y="'+ys(x[2]).toFixed(1)+'" width="'+w.toFixed(1)+'" height="'+Math.max(ch+pt-ys(x[2]),0.5).toFixed(1)+'" fill="'+(x[1]?'#a9c1ea':'#4a7bd0')+'" rx="1.5"/>';
+    xl+='<text transform="translate('+(cx+3).toFixed(1)+','+(H-pb+10)+') rotate(-40)" font-size="8" text-anchor="end" fill="#666">'+esc(yl(x[0]))+(x[1]?'予':'')+'</text>';
+  });
+  var lines='';
+  keys.forEach(function(k){ var d='', dots='', st=false;
+    P.forEach(function(x,i){ var v=x[PIDX[k]]; if(v===null||v===undefined){ st=false; return; }
+      var cx=pl+i*bw+bw/2, y=yo(v); d+=(st?'L':'M')+cx.toFixed(1)+' '+y.toFixed(1); st=true; dots+='<circle cx="'+cx.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="2.6" fill="'+PCOL[k]+'"/>'; });
+    lines+='<path d="'+d+'" fill="none" stroke="'+PCOL[k]+'" stroke-width="1.8"/>'+dots; });
+  var z0=yo(0); var zl=(oMin<0)?'<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+z0.toFixed(1)+'" y2="'+z0.toFixed(1)+'" stroke="#999" stroke-width="0.8" stroke-dasharray="3 2"/>':'';
+  var leg='<circle cx="'+(pl+4)+'" cy="9" r="4" fill="#4a7bd0"/><text x="'+(pl+11)+'" y="12" font-size="9" fill="currentColor">売上高(右軸)</text>';
+  return '<svg viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="業績推移">'+g+bars+zl+lines+leg+xl+'</svg>';
+}
+function comboBody(){
+  var P=COMBO_P, has={op:true,kei:P.some(function(x){return x[7]!==null&&x[7]!==undefined}),ni:P.some(function(x){return x[4]!==null&&x[4]!==undefined})};
+  var t='<div class="ptog">'+['op','kei','ni'].map(function(k){
+    return '<label style="color:'+PCOL[k]+(has[k]?'':';opacity:.4')+'"><input type="checkbox" data-pk="'+k+'"'+(PROF[k]&&has[k]?' checked':'')+(has[k]?'':' disabled')+'> '+PNAME[k]+'(左軸)</label>'; }).join('')+'</div>';
+  return t+comboSvg(P)+(has.kei?'':'<p class="hint" style="margin:2px 0 0">経常利益は、この評価には保存されていません(再評価して保存すると出ます)。</p>');
+}
+function comboChart(title,P){
+  P=P.filter(function(x){ return x[2]!==null&&x[2]!==undefined&&x[3]!==null&&x[3]!==undefined; }).slice(-10);
+  if(P.length<2) return '';
+  COMBO_P=P;
+  return '<div class="chart"><div class="ct">業績推移<span class="sub"> (単位 億円・色の薄い列は会社予想)</span></div><div id="comboBox">'+comboBody()+'</div></div>';
+}
+function stableText(P){
+  var A=P.filter(function(x){ return !x[1]&&x[2]!==null&&x[3]!==null&&x[2]!==undefined&&x[3]!==undefined; }).slice(-6);
+  var rs=0, rp=0, tot=0, st=0, cur=0;
+  for(var i=1;i<A.length;i++){
+    var gap=(Number(A[i][0].slice(0,4))-Number(A[i-1][0].slice(0,4)))*12+(Number(A[i][0].slice(4,6))-Number(A[i-1][0].slice(4,6)));
+    if(gap<11||gap>13) { cur=0; continue; }
+    tot++; var us=A[i][2]>A[i-1][2], up=A[i][3]>A[i-1][3];
+    if(us) rs++; if(up) rp++; if(us&&up) cur++; else cur=0;
+  }
+  if(!tot) return '';
+  var t='直近'+tot+'期: 増収 '+rs+'回・増益 '+rp+'回'+(cur>=1?'(直近は '+cur+'期連続で増収増益)':'(直近は増収増益ではない)');
+  var F=P.filter(function(x){ return x[1]&&x[2]!==null&&x[3]!==null; })[0];
+  if(F&&A.length){ var L=A[A.length-1]; t+='。今期予想: '+(F[2]>L[2]?'増収':'減収')+(F[3]>L[3]?'増益':'減益'); }
+  return t;
+}
+function cagr(a,b,n){ return (a>0&&b>0&&n>0)? (Math.pow(b/a,1/n)-1)*100 : null; }
+function chartsHtml(r,g){
+  var h='', sr=null; try{ sr=r['推移']?JSON.parse(r['推移']):null; }catch(e){ sr=null; }
+  var hist=g.slice().reverse().map(function(x){ return {l:dlabel(x,g),v:Number(x['最終スコア'])}; }).filter(function(x){ return !isNaN(x.v); });
+  var out=lineChart('点数の推移',hist);
+  var facts=[];
+  if(sr){
+    if(sr.div){
+      var dv=sr.div.map(function(x){ return {l:yl(x[0]),v:x[2],fc:!!x[1]}; });
+      var gs=[]; ['予想増配率','増配率3年','増配率5年','増配率10年'].forEach(function(k){ var v=r[k]; if(v!==null&&v!==undefined&&v!=='') gs.push(k.replace('増配率','')+' '+(Number(v)>0?'+':'')+v+'%'); });
+      out+=barChart('1株配当の推移',dv,'yen1',gs.length?'':'')+(gs.length?'<p class="sub" style="margin:-4px 0 10px">増配率(年平均): '+esc(gs.join(' / '))+'</p>':'');
+    }
+    if(sr.perf){
+      var P=sr.perf;
+      out+=comboChart('業績推移',P);
+            out+=barChart('EPS(1株利益)',P.map(function(x){return {l:yl(x[0]),v:x[5],fc:!!x[1]};}),'yen1');
+      var act=P.filter(function(x){return !x[1]&&x[3]!==null&&x[3]!==undefined;});
+      if(act.length){ var z=act[act.length-1]; if(z[2]>0&&z[3]!==null) facts.push('営業利益率(直近) '+fmt(z[3]/z[2]*100,1)+'%'); }
+    }
+    if(sr.cf){
+      out+=barChart('営業CF',sr.cf.map(function(x){return {l:yl(x[0]),v:x[1]};}),'oku');
+      out+=barChart('フリーCF(営業CF+投資CF)',sr.cf.map(function(x){return {l:yl(x[0]),v:x[3]};}),'oku');
+      if(sr.perf){ var lastCf=sr.cf[sr.cf.length-1], pn=null; sr.perf.forEach(function(x){ if(!x[1]&&x[0]===lastCf[0]) pn=x[4]; });
+        if(pn>0&&lastCf[1]!==null) facts.push('営業CF÷純利益(直近) '+fmt(lastCf[1]/pn,2)+'倍(1倍を大きく下回ると、利益に現金の裏付けが少ない)'); }
+    }
+  }
+  if(!out) return '';
+  if(facts.length) out+='<div class="chart"><div class="ct">参考(点数には入りません)</div>'+facts.map(function(t){ return '<div class="sub" style="margin:2px 0">'+esc(t)+'</div>'; }).join('')+'</div>';
+  if(!sr) out+='<p class="hint">この評価には業績の推移データがありません。再評価して保存すると、グラフが出ます。</p>';
+  return '<div class="charts">'+out+'</div>';
+}
+/* 業績の向き(点数には入れない)。営業利益が無い金融は経常利益で代用 */
+function momentumHtml(r){
+  var sr=null; try{ sr=r['推移']?JSON.parse(r['推移']):null; }catch(e){ sr=null; }
+  var head='<div class="bk"><h3><span>業績の向き(点数には入りません)</span><span></span></h3>';
+  var P=sr&&sr.perf, A=(P||[]).filter(function(x){ return !x[1]; });
+  if(!A.length) return head+'<div class="sub">業績の推移データがありません。再評価して保存すると出ます。</div></div>';
+  var has=function(v){ return v!==null&&v!==undefined; };
+  var L=A[A.length-1], F=P.filter(function(x){ return x[1]; })[0];
+  var k=has(L[3])?3:7, pn=k===3?'営業利益':'経常利益';
+  var B=A.filter(function(x){ return String(x[0])===String(Number(L[0])-300); })[0];
+  var sign=function(v){ return '<span class="pts '+(v<0?'neg':'')+'" style="display:inline">'+(v>0?'+':'')+fmt(v,1)+'%</span>'; };
+  var three=function(i,show){
+    if(!B||!has(B[i])||!has(L[i])) return '-';
+    var c=cagr(B[i],L[i],3);
+    return esc(show(B[i])+' → '+show(L[i]))+(c===null?'':'<br>年平均 '+sign(c));
+  };
+  var next=function(i){ return F&&has(F[i])&&L[i]>0 ? sign((F[i]/L[i]-1)*100) : '-'; };
+  var oku=function(v){ return okuTxt(v)+'億'; }, yen=function(v){ return fmt(v,1)+'円'; };
+  var h=head+'<div class="kv"><span>'+pn+'(3年前 → 直近)</span><span class="num">'+three(k,oku)+'</span>'+
+    '<span>EPS(3年前 → 直近)</span><span class="num">'+three(5,yen)+'</span>'+
+    '<span>今期の会社予想('+pn+' / EPS)</span><span class="num">'+next(k)+' / '+next(5)+'</span></div>';
+  var st=k===3?stableText(P):'';
+  return h+(st?'<div class="sub" style="margin-top:4px">'+esc(st)+'</div>':'')+'</div>';
+}
+var GRP=[{n:'配当',k:['yield','payout','inc','inc10','dec10','b1','b3','b5']},{n:'業績・財務',k:['roe','eq','debt','profit','roa','b2']},{n:'割安度',k:['per','pbr','perpbr']}];
+var KLAB={yield:'予想配当利回り',payout:'配当性向',inc:'連続増配年数',inc10:'10年増配回数',dec10:'10年減配回数',b1:'予想配当性向(B1)',b3:'配当方針(B3)',b5:'営業CFカバー(B5)',roe:'ROE',eq:'自己資本比率',debt:'有利子負債比率',profit:'黒字年数',roa:'ROA(金融のみ)',b2:'営業利益トレンド(B2)',per:'予想PER',pbr:'PBR',perpbr:'PER×PBRチェック'};
+var KUNIT={per:'倍',pbr:'倍',roe:'%',roa:'%',eq:'%',debt:'%',yield:'%',payout:'%',inc:'期',profit:'期',inc10:'回',dec10:'回',b1:'%',b2:'%',b5:'%'};
+function kRaw(k,v){ if(k==='perpbr') return ''; if(v===null||v===undefined) return '未入力'; if(k==='b3') return '基本点 '+v; return fmt(v,2).replace(/\.?0+$/,'')+(KUNIT[k]||''); }
+function breakdownHtml(r){
+  var b=null; try{ b=r['内訳']?JSON.parse(r['内訳']):null; }catch(e){ b=null; }
+  if(!b) return '';
+  var by={}; b.forEach(function(x){ by[x[0]]=x; });
+  return GRP.map(function(g){
+    var rows='', sum=0;
+    g.k.forEach(function(k){ var x=by[k]; if(!x) return; sum+=Number(x[2])||0; rows+='<div class="it"><span>'+esc(KLAB[k]||k)+'</span><span class="rw num">'+esc(kRaw(k,x[1]))+'</span>'+ptsHtml(Number(x[2])||0)+'</div>'; });
+    return '<div class="dgp"><h4><span>'+esc(g.n)+'</span><span class="st">小計 '+(sum>0?'+':'')+sum+'点</span></h4>'+rows+'</div>';
+  }).join('');
+}
+var HINT={'ミックス係数':'PER×PBR。5以下で魅力的','簡易理論株価':'BPS+予想EPS×10。株価がこれより安いと割安','安全域':'理論株価÷株価。2以上で合格、3以上で魅力的','予想増配率':'予想配当÷実績配当。プラスなら増配予想','増配率3年':'配当の年平均成長率','増配率5年':'配当の年平均成長率','増配率10年':'配当の年平均成長率','配当方針点':'0〜3点。裏づけが弱いと減点','割安度':'PER・PBRを業種平均と比べた判定','購入基準':'この株価以下なら買い(5%上までは分割)','営業利益前期比':'-10%以下で減点、-30%以下でさらに減点'};
+function lab(c){ return esc(c)+(HINT[c]?'<small class="hh">'+esc(HINT[c])+'</small>':''); }
+function renderDetail(){
+  var g=groups()[D.code], d=$('#dlg'); if(!g){ d.close(); return; }
+  var latest=g[0];
+  var h='<div class="glhead" style="display:flex;justify-content:space-between;align-items:start;gap:10px"><div><div style="font-size:20px;font-weight:800">'+esc(latest['銘柄名'])+'</div><div class="sub">'+esc(latest['銘柄コード'])+' / '+esc(latest['業種'])+'</div></div>'+
+    '<button class="btn ghost sm" id="dClose">閉じる</button></div>';
+  // 日付タブ
+  h+='<div class="dtabs">';
+  g.forEach(function(r,i){
+    var on = D.cmp ? (r===D.a||r===D.b) : r===D.sel;
+    h+='<button class="dt" data-i="'+i+'" aria-pressed="'+on+'">'+esc(dlabel(r,g))+(i===0?'<span class="nw">最新</span>':'')+'</button>';
+  });
+  if(g.length>1) h+='<button class="dt cmpb" id="dCmp" aria-pressed="'+D.cmp+'">比較</button>';
+  h+='</div>';
+  if(!D.cmp){
+    var r=D.sel;
+    var bd=breakdownHtml(r);
+    var grid=function(cols){ return '<div class="dgrid">'+cols.map(function(c){ return '<div>'+lab(c)+'</div><div class="num">'+esc(cell(r,c))+'</div>'; }).join('')+'</div>'; };
+    var px=Number(r['現在株価']), bb=Number(r['購入基準']);
+    h+='<div style="display:flex;align-items:center;gap:10px"><span class="vbadge '+jclass(r['質的評価'])+'" style="font-size:18px">'+esc(r['質的評価'])+' '+esc(r['最終スコア'])+'</span><span class="sub">'+(r===latest?'最新の評価':'過去の評価')+' / '+esc(String(r['評価日']).slice(0,10))+'</span></div>';
+    h+='<div class="dsum"><div><small>行動判定</small><b>'+esc(actLabel(r)||'-')+'</b></div><div><small>現在株価</small><b>'+esc(cell(r,'現在株価'))+'</b></div><div><small>購入基準</small><b>'+esc(cell(r,'購入基準'))+'</b></div><div><small>株価÷基準</small><b>'+((px>0&&bb>0)?fmt(px/bb,2)+'倍':'-')+'</b></div><div><small>割安度</small><b>'+esc(cell(r,'割安度'))+'</b></div></div>';
+    h+=(r['メモ']?'<div class="memo">'+esc(r['メモ'])+'</div>':'');
+    h+=momentumHtml(r);
+    if(bd){
+      h+='<div style="font-size:13px;color:var(--sub);margin-top:12px">点数の内訳(旧スコア '+esc(cell(r,'旧スコア'))+' + 追加調整 '+esc(cell(r,'追加調整'))+' = '+esc(cell(r,'最終スコア'))+')</div>'+bd;
+    } else {
+      h+='<details class="dref" open><summary>入力値(項目別の点数は、再評価して保存すると出ます)</summary>'+grid(['旧スコア','追加調整','配当利回り','配当性向','連続増配','10年増配','10年減配','自己資本','有利子','ROE','ROA','黒字年数'])+'</details>';
+    }
+    h+='<details class="dref"><summary>参考情報(点数には入りません)</summary>'+grid(['ミックス係数','簡易理論株価','安全域','予想増配率','増配率3年','増配率5年','増配率10年','実績1株配当','予想配当性向','営業利益前期比','優待','優待の内容','配当方針点','配当方針条件','配当方針の根拠','個別メモ'])+'</details>';
+    h+=chartsHtml(r,g);
+    h+='<div class="btnrow"><button class="btn ghost sm" id="dRe">この銘柄を再評価</button><button class="btn ghost sm only-pc" id="dDel" style="color:var(--neg)">この回の記録を削除</button></div>';
+  } else {
+    var opt=function(sel){ return g.map(function(r,i){ return '<option value="'+i+'"'+(r===sel?' selected':'')+'>'+esc(dlabel(r,g))+'('+esc(String(r['評価日']).slice(0,10))+')</option>'; }).join(''); };
+    var A=D.a||g[1]||g[0], B=D.b||g[0];
+    h+='<div class="cmpsel"><label class="f">左(比べる元)<select id="selA">'+opt(A)+'</select></label><label class="f">右(比べる先)<select id="selB">'+opt(B)+'</select></label></div>';
+    h+='<div class="cmphead"><div></div>'+[A,B].map(function(r){ return '<div><span class="vbadge '+jclass(r['質的評価'])+'" style="font-size:15px;padding:4px 12px">'+esc(r['質的評価'])+' '+esc(r['最終スコア'])+'</span></div>'; }).join('')+'</div>';
+    var ds=Number(B['最終スコア'])-Number(A['最終スコア']);
+    h+='<table class="cmptbl">';
+    COLS.filter(function(c){return !CMP_SKIP[c]}).forEach(function(c){
+      var a=cell(A,c), b=cell(B,c), ch=String(a)!==String(b) && c!=='評価日';
+      h+='<tr class="'+(ch?'chg':'')+'"><th>'+lab(c)+'</th><td class="num">'+esc(a)+'</td><td class="num">'+esc(b)+'</td></tr>';
+    });
+    h+='</table><p class="hint">色の付いた行が、左右で違う項目です。最終スコアの差: '+(isNaN(ds)?'-':(ds>0?'+':'')+ds)+'点</p>';
+    if(A['メモ']||B['メモ']) h+='<div class="cmpmemo"><div class="memo">'+esc(A['メモ']||'-')+'</div><div class="memo">'+esc(B['メモ']||'-')+'</div></div>';
+  }
+  $('#dlgBody').innerHTML=h;
+  $('#dClose').onclick=function(){ d.close(); };
+  var cbx=$('#comboBox'); if(cbx) cbx.addEventListener('change',function(e){ var k=e.target.dataset&&e.target.dataset.pk; if(!k) return; PROF[k]=e.target.checked?1:0; cbx.innerHTML=comboBody(); });
+  $$('.dtabs .dt[data-i]').forEach(function(b){ b.onclick=function(){
+    var r=g[Number(b.dataset.i)];
+    if(D.cmp){ if(r!==D.b){ D.a=r; } else { D.b=D.a||g[0]; D.a=r; } } else { D.sel=r; }
+    renderDetail(); }; });
+  var cb=$('#dCmp'); if(cb) cb.onclick=function(){ D.cmp=!D.cmp; if(D.cmp){ D.b=D.sel; D.a=(D.sel===g[0])?(g[1]||g[0]):g[0]; } renderDetail(); };
+  var sa=$('#selA'); if(sa) sa.onchange=function(){ D.a=g[Number(sa.value)]; renderDetail(); };
+  var sb=$('#selB'); if(sb) sb.onchange=function(){ D.b=g[Number(sb.value)]; renderDetail(); };
+  var re=$('#dRe'); if(re) re.onclick=function(){ d.close(); resetForm(); setField('code',String(latest['銘柄コード'])); setField('name',latest['銘柄名']||''); setField('industry',latest['業種']||''); showView('eval'); recalc(); carryOver(); };
+  var del=$('#dDel'); if(del) del.onclick=function(){
+    var r=D.sel; if(!confirm('「'+r['銘柄名']+'」の'+String(r['評価日']).slice(0,10)+'の記録を削除します。よろしいですか?')) return;
+    db.records.splice(db.records.indexOf(r),1);
+    persist(true).then(function(){ refreshQueue(); var g2=groups()[D.code]; renderList(); if(g2){ D.sel=g2[0]; renderDetail(); } else { d.close(); } toast('削除しました'); });
+  };
+}
+$('#dlg').addEventListener('click',function(e){ if(e.target===this) this.close(); });
+
+/* ---------- スマホに公開(GitHubへ記録を直接書き込む。PCのみ・トークンはこのブラウザ内だけ) ---------- */
+var GH_REPO='fantianhesha918-star/kabu-hyouka-app', GH_PATH='docs/records.json', GH_TOK='kabu_gh_token_v1';
+function b64enc(str){ return btoa(unescape(encodeURIComponent(str))); }
+function b64dec(b){ return decodeURIComponent(escape(atob(b.replace(/\s/g,'')))); }
+function ghHead(t){ return {'Authorization':'Bearer '+t,'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'}; }
+function pubShow(){
+  var has=!!localStorage.getItem(GH_TOK);
+  $('#pubTokRow').hidden=has; $('#pubForget').hidden=!has;
+  $('#pubInfo').textContent='この端末の記録 '+db.records.length+' 件を、スマホ用の公開データに書き込みます。';
+  $('#pubMsg').textContent=''; $('#pubGo').disabled=false;
+}
+$('#pubBtn').addEventListener('click',function(){ $('#pubTok').value=''; pubShow(); $('#pubDlg').showModal(); });
+$('#pubClose').addEventListener('click',function(){ $('#pubDlg').close(); });
+$('#pubForget').addEventListener('click',function(){ if(!confirm('保存したトークンをこのブラウザから消します。よいですか?')) return; localStorage.removeItem(GH_TOK); pubShow(); $('#pubMsg').textContent='トークンを消しました'; });
+$('#pubGo').addEventListener('click',function(){
+  var msg=function(t){ $('#pubMsg').textContent=t; };
+  var tok=localStorage.getItem(GH_TOK)||$('#pubTok').value.trim();
+  if(!tok){ msg('トークンを入力してください'); return; }
+  if(!db.records.length){ msg('記録がありません'); return; }
+  var url='https://api.github.com/repos/'+GH_REPO+'/contents/'+GH_PATH;
+  $('#pubGo').disabled=true; msg('公開側の記録を確認しています...');
+  fetch(url+'?t='+Date.now(),{headers:ghHead(tok),cache:'no-store'}).then(function(r){
+    if(r.status===401||r.status===403) throw new Error('トークンが使えません(期限切れ・権限不足の可能性)');
+    if(r.status===404) throw new Error('公開先が見つかりません(トークンの対象リポジトリを確認)');
+    if(!r.ok) throw new Error('確認に失敗しました('+r.status+')');
+    return r.json();
+  }).then(function(meta){
+    var remote=null; try{ remote=JSON.parse(b64dec(meta.content)); }catch(e){}
+    if(!remote||!remote.records) throw new Error('公開側の記録を読めませんでした。公開を中止しました');
+    var have={}; db.records.forEach(function(r){ have[keyOf(r)]=1; });
+    var only=remote.records.filter(function(r){ return !have[keyOf(r)]; }).length;
+    if(only){
+      if(!confirm('公開側にだけある記録が '+only+' 件あります。取り込んでから公開しますか?\n(キャンセルすると公開しません)')){ throw new Error('公開を中止しました'); }
+      mergeRecs(remote);
+    }
+    return persist().then(function(){
+      msg('公開しています...');
+      var body={message:'update records (app)',content:b64enc(JSON.stringify({updated:db.updated,records:db.records,overrides:db.overrides||{}},null,1)),sha:meta.sha};
+      return fetch(url,{method:'PUT',headers:Object.assign({'Content-Type':'application/json'},ghHead(tok)),body:JSON.stringify(body)});
+    });
+  }).then(function(r){
+    if(r.status===409||r.status===422) throw new Error('公開側が同時に更新されました。もう一度押してください');
+    if(!r.ok) throw new Error('公開に失敗しました('+r.status+')');
+    localStorage.setItem(GH_TOK,tok); $('#pubTok').value='';
+    renderList(); msg('公開しました('+db.records.length+'件)。約1分後にスマホで再読み込みしてください。'); pubShow(); $('#pubMsg').textContent='公開しました('+db.records.length+'件)。約1分後にスマホで再読み込みしてください。'; toast('スマホに公開しました');
+  }).catch(function(e){ msg(e.message||'公開できませんでした'); $('#pubGo').disabled=false; });
+});
+
+/* ---------- 取り込み・書き出し ---------- */
+function toTSV(list){
+  var lines=[COLS.join('\t')];
+  (list||db.records).forEach(function(r){ lines.push(COLS.map(function(c){ var v=r[c]; return v===null||v===undefined?'':String(v).replace(/[\t\r\n]+/g,' '); }).join('\t')); });
+  return lines.join('\n');
+}
+$('#sendBtn').addEventListener('click',function(){
+  $('#sendInfo').textContent = pending.length ? ('未送信の記録: '+pending.length+'件') : '未送信の記録はありません。';
+  $('#sendText').value = pending.length ? toTSV(pending) : ''; $('#sendMsg').textContent='';
+  $('#sendDlg').showModal();
+});
+$('#sendClose').addEventListener('click',function(){ $('#sendDlg').close(); });
+$('#sendCopy').addEventListener('click',function(){
+  var t=$('#sendText'); if(!t.value) return;
+  function fallback(){ t.focus(); t.select(); try{ document.execCommand('copy'); $('#sendMsg').textContent='コピーしました('+pending.length+'件)'; }catch(e){ $('#sendMsg').textContent='文字を長押しして、手動でコピーしてください'; } }
+  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(t.value).then(function(){ $('#sendMsg').textContent='コピーしました('+pending.length+'件)'; },fallback); else fallback();
+});
+$('#sendClear').addEventListener('click',function(){
+  if(!pending.length) return;
+  if(!confirm('未送信の '+pending.length+'件 をスマホ内から消します。PCへの取り込みは済んでいますか?')) return;
+  db.records=db.records.filter(function(r){ return !isPending(r); }); pending=[]; savePending(); renderList(); $('#sendDlg').close(); toast('消しました');
+});
+$('#ioBtn').addEventListener('click',function(){ $('#ioMsg').textContent=''; $('#ioText').value=''; $('#ioDlg').showModal(); });
+$('#ioClose').addEventListener('click',function(){ $('#ioDlg').close(); });
+$('#ioCopy').addEventListener('click',function(){ navigator.clipboard.writeText(toTSV()).then(function(){ $('#ioMsg').textContent='コピーしました('+db.records.length+'件)'; }); });
+$('#ioJson').addEventListener('click',function(){
+  var blob=new Blob([JSON.stringify(db,null,1)],{type:'application/json'}); var a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='records.json'; a.click();
+});
+$('#ioImport').addEventListener('click',function(){
+  var lines=$('#ioText').value.split(/\r?\n/).filter(function(l){return l.trim()}), n=0, skipped=0;
+  lines.forEach(function(l,idx){
+    var c=l.split('\t'); if(c.length<11){skipped++;return;}
+    if(!/^\d{4}[-\/]\d{1,2}[-\/]\d{1,2}/.test(c[0].trim())){skipped++;return;}
+    var rec={}; COLS.forEach(function(k,j){ var v=c[j]; if(v===undefined||v===''){rec[k]=(k==='メモ'||k==='優待の内容'||k==='優待')?'':null;return;} var num=Number(v.replace(/,/g,'')); rec[k]=(v.trim()!==''&&!isNaN(num)&&['銘柄名','業種','質的評価','行動判定','メモ','割安度','優待','優待の内容','評価日','配当方針の根拠','個別メモ','配当方針条件','推移','内訳'].indexOf(k)<0)?num:v;});
+    var d=c[0].trim().replace(/\//g,'-').split('-'); rec['評価日']=d[0]+'-'+String(d[1]).padStart(2,'0')+'-'+String(d[2]).slice(0,2).padStart(2,'0');
+    var dup=db.records.some(function(o){return String(o['銘柄コード'])===String(rec['銘柄コード'])&&String(o['評価日']).slice(0,10)===rec['評価日'];});
+    if(!dup){ db.records.push(rec); n++; } else skipped++;
+  });
+  persist().then(function(){ renderList(); $('#ioMsg').textContent=n+'件を取り込みました(スキップ '+skipped+'件:見出し・重複・列不足)'; });
+});
+
+/* ---------- 評価リスト(順番に評価する・見送りが続く銘柄は休み) ---------- */
+var TG=[], OVK='kabu_target_over_v1', OV={}, SKIPPED=[], Q=null, tFilter='todo';
+try{ OV=JSON.parse(localStorage.getItem(OVK)||'{}')||{}; }catch(e){ OV={}; }
+function mergeOV(){ var d=db.overrides||{}; Object.keys(d).forEach(function(k){ if(!(k in OV)) OV[k]=d[k]; }); db.overrides=OV; }
+function loadTargets(){
+  return fetch('targets.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).catch(function(){return null})
+    .then(function(j){ if(j&&j.targets&&j.targets.length) TG=j.targets; });
+}
+function copyText(t){
+  function fb(){ try{ var a=document.createElement('textarea'); a.value=t; a.style.position='fixed'; a.style.opacity='0'; document.body.appendChild(a); a.select(); var ok=document.execCommand('copy'); a.remove(); return ok; }catch(e){ return false; } }
+  if(navigator.clipboard&&navigator.clipboard.writeText) return navigator.clipboard.writeText(t).then(function(){return true},function(){return fb();});
+  return Promise.resolve(fb());
+}
+function refreshQueue(){
+  mergeOV();
+  Q = TG.length ? E.buildQueue(TG, db.records, {today:today(), overrides:OV, skipped:SKIPPED}) : null;
+  renderNext();
+}
+function lastText(x){ return x.last ? ('前回 '+(x.last[1]==null?'-':x.last[1])+'点・'+(x.last[2]||'-')) : '前回の評価なし'; }
+function renderNext(){
+  var b=$('#nextBar'); if(!b) return;   // 「次の銘柄」の欄は使わないことにした(要素が無ければ何もしない)
+  if(!Q){ b.hidden=true; return; }
+  b.hidden=false;
+  var nx=Q.next[0];
+  if(!nx){ b.innerHTML='<div class="nx"><b>今期の評価対象はすべて終わりました</b><div class="sub">評価リストを開いて、休みの銘柄を確認できます。</div></div><button class="btn ghost sm" id="nbList">評価リスト</button>'; }
+  else b.innerHTML='<div class="nx"><div class="sub">次の銘柄(あと '+Q.next.length+' 件)</div><b>'+esc(nx.c)+' '+esc(nx.n)+'</b><div class="sub">'+esc(nx.i||'')+' / '+esc(lastText(nx))+'</div></div>'+
+    '<button class="btn primary sm" id="nbCopy">コードをコピー</button><button class="btn ghost sm" id="nbSkip">後回し</button><button class="btn ghost sm" id="nbList">評価リスト</button>';
+  var c=$('#nbCopy'); if(c) c.onclick=function(){ copyText(nx.c).then(function(ok){ toast(ok?('コード '+nx.c+' をコピーしました。マネックスで検索してください'):'コピーできませんでした。コード: '+nx.c); }); };
+  var k=$('#nbSkip'); if(k) k.onclick=function(){ SKIPPED.push(nx.c); refreshQueue(); };
+  var l=$('#nbList'); if(l) l.onclick=function(){ showView('list'); };
+}
+function afterSave(rec){ refreshQueue(); }
+function renderTargets(){
+  var box=$('#tlist'); if(!Q){ box.innerHTML=''; $('#tNote').textContent='評価リストが読み込めませんでした。'; return; }
+  var cnt={todo:0,rest:0,done:0}; Q.list.forEach(function(x){ cnt[x.status]++; });
+  var F=[['todo','未評価'],['rest','休み'],['done','評価済み'],['all','すべて']];
+  $('#tFilter').innerHTML=F.map(function(f){ var n=f[0]==='all'?Q.list.length:cnt[f[0]]; return '<button data-f="'+f[0]+'" aria-pressed="'+(tFilter===f[0])+'">'+f[1]+'<span class="n">'+n+'</span></button>'; }).join('');
+  $('#tNote').innerHTML='<b>'+esc(periodLabel(Q.since))+'(今期)</b>: 評価済み '+cnt.done+' / '+Q.list.length+'件。今期に評価して保存すると自動で「評価済み」に移ります。記録に残さず済にしたいときは「済にする」(その期だけ有効。PCで押した分はスマホへ公開後に反映)。休み: 見送りが2回続いた銘柄と、監視(点数の判定)が5回続いた銘柄は、手動で評価し直すか休みを解除するまで評価しません。';
+  var q=($('#tq').value||'').trim().toLowerCase(), order={todo:0,rest:1,done:2};
+  var rows=Q.list.filter(function(x){ return (tFilter==='all'||x.status===tFilter) && (!q || (x.c+' '+x.n).toLowerCase().indexOf(q)>=0); });
+  if(tFilter==='todo'){ var pos={}; Q.next.forEach(function(x,i){pos[x.c]=i}); rows.sort(function(a,b){return pos[a.c]-pos[b.c]}); }
+  else if(tFilter==='all') rows.sort(function(a,b){ return (order[a.status]-order[b.status]) || (a.idx-b.idx); });
+  var nm={todo:'未評価',rest:'休み',done:'評価済み'};
+  box.innerHTML=rows.map(function(x){
+    var act='';
+    if(x.status==='todo') act='<button class="btn ghost sm only-pc" data-a="copy" data-c="'+esc(x.c)+'">コピー</button><button class="btn ghost sm only-pc" data-a="rest" data-c="'+esc(x.c)+'">休みにする</button><button class="btn ghost sm" data-a="done" data-c="'+esc(x.c)+'">済にする</button>';
+    else if(x.status==='done'&&x.why==='手動で済') act='<button class="btn ghost sm" data-a="undone" data-c="'+esc(x.c)+'">済を取り消す</button>';
+    else if(x.status==='rest') act='<button class="btn ghost sm only-pc" data-a="wake" data-c="'+esc(x.c)+'">休みを解除</button>';
+    return '<div class="trow"><div class="tc num">'+esc(x.c)+'</div><div class="tn">'+(canWrite?'<a href="#" class="tlink" data-c="'+esc(x.c)+'">'+esc(x.n)+'</a>':esc(x.n))+'<span class="tbadge '+x.status+'">'+nm[x.status]+'</span></div><div class="ta">'+act+'</div>'+
+      '<div class="tm">'+esc(x.i||'')+' / '+esc(lastText(x))+(x.why?' / '+esc(x.why):'')+'</div></div>';
+  }).join('');
+  $('#tEmpty').hidden = rows.length>0;
+}
+$('#tFilter').addEventListener('click',function(e){ var b=e.target.closest('button'); if(!b) return; tFilter=b.dataset.f; renderTargets(); });
+$('#tq').addEventListener('input',renderTargets);
+$('#tlist').addEventListener('click',function(e){
+  var lk=e.target.closest('a.tlink');
+  if(lk){ e.preventDefault(); var t0=null; Q.list.forEach(function(x){ if(x.c===lk.dataset.c) t0=x; });
+    resetForm(); setField('code',lk.dataset.c); setField('name',t0?t0.n:''); showView('eval'); recalc(); carryOver(); window.scrollTo(0,0); return; }
+  var b=e.target.closest('button'); if(!b) return; var c=b.dataset.c, a=b.dataset.a;
+  if(a==='copy'){ copyText(c).then(function(ok){ toast(ok?('コード '+c+' をコピーしました'):'コピーできませんでした。コード: '+c); }); return; }
+  if(a==='rest') OV[c]='rest';
+  if(a==='done') OV[c]='done@'+Q.since;
+  if(a==='undone') OV[c]='active';
+  if(a==='wake'){ if(OV[c]==='rest') delete OV[c]; else OV[c]='active'; }
+  try{ localStorage.setItem(OVK,JSON.stringify(OV)); }catch(err){}
+  var what=(a==='done'?'済の指定':(a==='undone'?'済の取り消し':'休みの指定'));
+  db.overrides=OV; persist().then(function(m){ toast(m==='cloud'?what+'を保存しました':m==='file'?what+'を records.json に保存しました(スマホへは公開すると反映)':what+'をこのブラウザに保存しました'); });
+  refreshQueue(); renderTargets();
+});
+
+/* ---------- 用語の意味 ---------- */
+var GLOSS=[["損益(業績)", [["売上高", "売った金額の合計。"], ["営業利益", "本業の利益。売上高から経費を引いたもの。"], ["経常利益", "営業利益に、利息や配当など本業外の毎年の収支を足し引きしたもの。"], ["当期利益(純利益)", "税金などを引いた最終的な利益。EPS・PER・ROEのもと。"], ["増収・増益", "前の期より売上高が増える(増収)、利益が増える(増益)こと。"], ["予想(予)", "会社の見通し。実績ではない。"], ["EPS(1株利益)", "当期利益÷株数。1株あたりの利益。"], ["BPS(1株純資産)", "純資産÷株数。1株あたりの財産。"]]], ["株価の割安さ", [["PER", "株価÷EPS。低いほど利益に対して割安。"], ["PBR", "株価÷BPS。1倍未満は財産より安い。"], ["ミックス係数", "PER×PBR。小さいほど割安(目安22.5以下)。点数には入らない。"], ["簡易理論株価", "BPS+予想EPS×10。独自の目安。点数には入らない。"], ["安全域", "簡易理論株価÷株価。大きいほど目安より安い。点数には入らない。"], ["購入基準", "業種の平均PER・PBRと同じになる株価を2通り出し、その平均にした株価。これ以下なら買ってよい目安。"], ["割安度", "PER・PBRの点数による判定。両方満点=超割安、両方1点以上=割安、両方0点=割高、それ以外=普通。"]]], ["財務・効率", [["自己資本比率", "資産のうち返さなくてよいお金の割合。高いほど安定。"], ["有利子負債", "利子を払う借金。"], ["ROE", "株主のお金でどれだけ稼いだか。目安は8〜10%以上。"], ["ROA", "全資産に対する利益の割合。"], ["黒字年数", "黒字が続いた年数。"]]], ["キャッシュフロー", [["営業CF", "本業で増えた現金。"], ["投資CF", "設備・投資への支出。成長中はマイナスが普通。"], ["フリーCF", "営業CF+投資CF。自由に使える現金。"], ["営業CF÷純利益", "利益に現金の裏付けがあるか。1倍を大きく下回ると注意。"]]], ["配当", [["配当利回り", "年間配当÷株価。"], ["1株配当", "1株あたりの配当金。"], ["配当性向", "利益のうち配当に回す割合。"], ["連続増配", "配当を減らさず増やし続けた年数。"], ["増配率", "配当の年平均の伸び。3年・5年・10年と、今期の予想。点数には入らない。"], ["10年増配・10年減配", "直近10年で増やした回数・減らした回数。"]]], ["このアプリの表示", [["買い・監視・見送り(質的評価)", "最終スコアによる判定。23点以上=買い、18〜22点=監視、17点以下=見送り。"], ["行動判定", "質的評価に株価を加えた判定。質的評価が見送りなら見送り。株価が購入基準以下なら買い(監視は買い場)、基準の5%高まで=分割、それを超えると見送り。"], ["見送り2回以上", "見送りが2回続いた銘柄。評価リストでは休みになる。"], ["休み", "評価リストで評価を休む銘柄。手動でも設定できる。"], ["参考指標", "点数に入らない補助の数字。"]]]];
+function renderGloss(){
+  var q=($('#glQ').value||'').trim().toLowerCase(), h='';
+  GLOSS.forEach(function(g){
+    var it=g[1].filter(function(x){ return !q || (x[0]+' '+x[1]).toLowerCase().indexOf(q)>=0; });
+    if(!it.length) return;
+    h+='<div class="glg">'+esc(g[0])+'</div>'+it.map(function(x){ return '<div class="glt"><b>'+esc(x[0])+'</b><div class="sub">'+esc(x[1])+'</div></div>'; }).join('');
+  });
+  $('#glList').innerHTML=h||'<p class="sub">該当する用語がありません</p>';
+}
+$('#glBtn').addEventListener('click',function(){ $('#glQ').value=''; renderGloss(); $('#glDlg').showModal(); });
+$('#glQ').addEventListener('input',renderGloss);
+$('#glClose').addEventListener('click',function(){ $('#glDlg').close(); });
+
+/* ---------- 新しい版のお知らせ ---------- */
+var MYVER=(document.querySelector('meta[name="app-version"]')||{}).content||'0', verShown=false;
+function checkVersion(){
+  if(verShown||MYVER==='0') return;
+  fetch('index.html?v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
+    var m=/<meta name="app-version" content="([^"]*)">/.exec(t); if(!m||m[1]===MYVER||m[1]==='0') return;
+    verShown=true;
+    var b=document.createElement('div'); b.className='updbar';
+    b.innerHTML='<span>新しい版があります</span><button class="btn primary sm" id="updGo">更新する</button><button class="btn ghost sm" id="updX">あとで</button>';
+    document.body.appendChild(b);
+    $('#updX').onclick=function(){ b.remove(); };
+    $('#updGo').onclick=function(){ Promise.all(['index.html','engine.js'].map(function(f){ return fetch(f+'?v='+Date.now(),{cache:'reload'}).catch(function(){}); })).then(function(){ location.reload(); }); };
+  }).catch(function(){});
+}
+setTimeout(checkVersion,3000);
+document.addEventListener('visibilitychange',function(){ if(!document.hidden) checkVersion(); });
+
+/* ---------- 起動 ---------- */
+if(!canWrite){ document.body.classList.add('readonly'); }
+loadAll().then(function(){ return loadTargets(); }).then(function(){
+  updateSync(); updateSend(); recalc(); renderList(); refreshQueue();
+  if(!canWrite){ showView('rec'); } else { showView('eval'); }
+  if(CLOUD) startCloud();
+});
+})();
+</script>
+</body>
+</html>

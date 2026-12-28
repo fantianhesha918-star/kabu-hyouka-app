@@ -1,0 +1,6 @@
+検算/
+*.tmp
+run_tests.js
+check_records.js
+backup/
+firestore.rules
