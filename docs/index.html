@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1c5a46">
-<meta name="app-version" content="20261228141305">
+<meta name="app-version" content="20261231035601">
 <title>株買付判断</title>
 <style>
 :root{
@@ -221,6 +221,7 @@ textarea.io{width:100%;min-height:120px;font-size:12px}
       <div class="chips" id="pasteChips"></div>
       <details class="warn" id="pasteWarn" hidden><summary id="pasteWarnS"></summary><div id="pasteWarnB"></div></details>
       <p class="hint" id="pasteHint">まとめて貼るだけでOK。他の項目が混ざっていても、必要な分だけ拾います。数値は直接直せます。</p>
+      <p class="hint only-pc">貼り付けたあと Enter キーで保存できます(他の入力欄からは Ctrl+Enter)。</p>
       <details class="sec" open style="margin-top:12px">
         <summary>取り込み結果(修正可)<span class="tag">12項目</span></summary>
         <div class="row" id="parsedGrid"></div>
@@ -562,6 +563,18 @@ function updateTopSave(ok,r){
   b.title = ok ? 'この評価を記録に保存' : '保存には、銘柄コード・業種・現在株価が必要です';
 }
 $('#topSave').addEventListener('click',function(){ if(!this.disabled) saveRecord(); });
+// PCのキー操作で保存: 貼り付け欄か、何も選んでいないときは Enter、他の入力欄からは Ctrl+Enter(Shift+Enter は改行のまま)
+document.addEventListener('keydown',function(e){
+  if(!canWrite || e.key!=='Enter' || e.shiftKey || e.altKey || e.repeat || e.isComposing) return;
+  if($('#view-eval').hidden || document.querySelector('dialog[open]')) return;
+  var t=e.target, inPaste=t.id==='paste';
+  if(!(e.ctrlKey||e.metaKey) && !inPaste && t!==document.body) return;
+  if($('#topSave').disabled){
+    if(inPaste && $('#paste').value.trim()){ e.preventDefault(); toast('保存には、銘柄コード・業種・現在株価が必要です'); }
+    return;
+  }
+  e.preventDefault(); $('#paste').focus(); saveRecord();
+});
 function renderResult(r){
   var el=$('#result');
   if(!r.ok){ updateTopSave(false,null); el.innerHTML='<div class="empty" style="padding:30px 0">業種を選ぶと、ここに評価結果が出ます。</div>'; return; }
