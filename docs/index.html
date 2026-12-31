@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1c5a46">
-<meta name="app-version" content="20261231035601">
+<meta name="app-version" content="20261231044649">
 <title>株買付判断</title>
 <style>
 :root{
@@ -575,6 +575,21 @@ document.addEventListener('keydown',function(e){
   }
   e.preventDefault(); $('#paste').focus(); saveRecord();
 });
+// 貼り付けの取り込み漏れ(購入基準や点数に影響する欠け)
+function missingList(r){
+  var names={per:'予想PER',pbr:'PBR',yield:'配当利回り',roe:'ROE',eq:'自己資本比率',debt:'有利子負債比率',payout:'配当性向',inc:'連続増配年数',inc10:'10年増配回数',dec10:'10年減配回数',profit:'黒字年数',roa:'ROA'};
+  var needRoa=r.warn.some(function(w){ return w.indexOf('ROAが必要')>=0; }), m=[];
+  r.items.forEach(function(it){
+    if(!names[it.key]) return;
+    if(it.key==='roa' && !needRoa) return;
+    if(it.key==='debt' && it.label.indexOf('対象外')>=0) return;
+    var none=it.raw===null||it.raw===undefined||it.raw==='';
+    if(it.key==='yield' && !none && Number(it.raw)===0 && (parseFloat(S.dps0)>0||parseFloat(S.dps)>0)) m.push('配当利回りが0%(配当は出ています)');
+    else if(none) m.push(names[it.key]+'がない'+(it.key==='per'?'(赤字の会社なら正常)':''));
+  });
+  if(r.D5===null) m.push('購入基準が出ない(PER・PBRを確認)');
+  return m;
+}
 function renderResult(r){
   var el=$('#result');
   if(!r.ok){ updateTopSave(false,null); el.innerHTML='<div class="empty" style="padding:30px 0">業種を選ぶと、ここに評価結果が出ます。</div>'; return; }
@@ -611,6 +626,7 @@ function renderResult(r){
      '<span>簡易理論株価(BPS+予想EPS×10)</span><span class="num">'+(rf.theory===null?'-':fmt(rf.theory)+' 円')+'</span>'+
      '<span>今期の予想増配率(予想配当÷実績配当)</span><span class="num">'+(rf.dgNext===null?'-':(rf.dgNext>0?'+':'')+fmt(rf.dgNext,1)+'%')+'</span>'+
      '<span>増配率 年平均(3年/5年/10年)</span><span class="num">'+(rf.dg3===null&&rf.dg5===null&&rf.dg10===null?'-':[rf.dg3,rf.dg5,rf.dg10].map(function(x){return x===null?'-':fmt(x,1)+'%'}).join(' / '))+'</span>'+
+     '<span>減益の回数(直近10期の営業利益)</span><span class="num">'+esc(opDownText(S.series))+'</span>'+
      '<span>安全域(理論株価÷株価)</span><span class="num">'+(rf.safety===null?'-':fmt(rf.safety,1)+'倍'+(rf.safety>=3?'  3以上で魅力的':(rf.safety>=2?'  2以上で合格':'')))+'</span></div>';
   h+='<div class="sub" style="margin-top:4px">動画「えすふぁみ」の見方と増配率。利益が大きく変動する銘柄では理論株価がぶれます。</div>'+(rf.dg3===null&&rf.dg5===null&&rf.dg10===null?(String(r.verdict).indexOf('買い')===0?'<div class="warn" style="margin-top:8px"><b>買い判定です。</b>配当ページ(「配当詳細を見る」)も貼ると、3年・5年・10年の増配率が入ります。</div>':'<div class="sub">3年・5年・10年の増配率は、買い判定になったら配当ページを貼って確認します。</div>'):'')+'</div>';
   // 内訳
@@ -629,6 +645,8 @@ function renderResult(r){
   h+='</div>';
   if(r.warn.length){ h+='<div class="warn"><b>要確認</b><ul>'+r.warn.map(function(w){return '<li>'+esc(w)+'</li>'}).join('')+'</ul></div>'; }
 
+  var miss=missingList(r);
+  if(miss.length && S.code) h+='<div class="warn"><b>取り込み漏れがあるかもしれません</b><ul>'+miss.map(function(w){return '<li>'+esc(w)+'</li>'}).join('')+'</ul></div>';
   // 保存
   var okSave = !!(S.code && S.industry && r.price>0);
   h+='<div class="btnrow"><button class="btn primary" id="saveBtn" '+(okSave?'':'disabled')+'><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v6h7V3M8 21v-7h8v7"/></svg>この評価を記録に保存</button></div>';
@@ -683,6 +701,8 @@ function store(rec){
 }
 function saveRecord(){
   if(!cur||!cur.ok) return;
+  var miss=missingList(cur);
+  if(miss.length && !confirm('取り込み漏れがあるかもしれません。\n・'+miss.join('\n・')+'\n\nこのまま保存しますか?')) return;
   if(dirHandle&&!dirOK){ if(!asking) askCount=0; askPerm().then(function(){ doSave(); }); return; }
   doSave();
 }
@@ -1226,6 +1246,15 @@ function chartsHtml(r,g){
   return '<div class="charts">'+out+'</div>';
 }
 /* 業績の向き(点数には入れない)。営業利益が無い金融は経常利益で代用 */
+// 参考指標: 直近10期の営業利益(無い金融は経常利益)が前の期より減った回数。点数には入れない
+function opDownText(series){
+  var op=((series&&series.perf)||[]).filter(function(x){ return !x[1]; }).map(function(x){ return (x[3]===null||x[3]===undefined)?x[7]:x[3]; })
+    .filter(function(v){ return v!==null && v!==undefined && !isNaN(v); }).slice(-10);
+  if(op.length<2) return '-';
+  var n=0; for(var i=1;i<op.length;i++){ if(op[i]<op[i-1]) n++; }
+  return n+'回'+(op.length<10?'('+op.length+'期分のみ)':(n<=1?'(安定)':(n>=4?'(変動が多い)':'')));
+}
+function recSeries(r){ try{ return JSON.parse(r['推移']||'{}'); }catch(e){ return {}; } }
 function momentumHtml(r){
   var sr=null; try{ sr=r['推移']?JSON.parse(r['推移']):null; }catch(e){ sr=null; }
   var head='<div class="bk"><h3><span>業績の向き(点数には入りません)</span><span></span></h3>';
@@ -1305,6 +1334,7 @@ function renderDetail(){
       box(profitName(r)+'(3年の年平均)',trendHtml(td[0])),
       box(profitName(r)+'(今期予想)',trendHtml(td[1])),
       box('営業CF(直近)',cfHtml(r)),
+      box('減益の回数(直近10期・参考)',esc(opDownText(recSeries(r)))),
       box('自己資本比率',esc(pct(r,'自己資本')))]);
     h+=momentumHtml(r);
     if(bd){
